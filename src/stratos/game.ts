@@ -159,20 +159,22 @@ export function mountStratos(root: HTMLElement) {
     </div>
     <div class="hud hidden" id="hud">
       <div class="topbar">
-        <div class="cluster">
+        <div class="cluster scoreboard">
           <span class="k" id="mode-label">Free Flight</span>
-          <span class="v" id="score">0</span>
-          <span class="k" id="combo">combo 1</span>
+          <div class="score-row">
+            <span class="score" id="score">0</span>
+            <span class="k" id="combo">combo 1</span>
+          </div>
         </div>
         <div class="top-mid">
           <button class="icon-btn" id="gfx" type="button">Graphics</button>
         </div>
-        <div class="cluster right">
-          <span class="k" id="tod">Golden Hour</span>
-          <span class="k" id="phase">AIR</span>
-          <span class="k" id="gear">GEAR UP</span>
-          <span class="k" id="cam-label">Chase</span>
-          <span class="k" id="lock">No lock</span>
+        <div class="status">
+          <div class="stat"><span>Time</span><b id="tod">Golden Hour</b></div>
+          <div class="stat"><span>State</span><b id="phase">AIR</b></div>
+          <div class="stat"><span>Gear</span><b id="gear">GEAR UP</b></div>
+          <div class="stat"><span>Camera</span><b id="cam-label">Chase</b></div>
+          <div class="stat"><span>Zone</span><b id="lock">No lock</b></div>
         </div>
       </div>
       <div class="drawer" id="drawer">
