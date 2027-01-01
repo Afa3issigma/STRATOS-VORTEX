@@ -3,8 +3,14 @@
 A single-file HTML5/WebGL jet-flying game built with Three.js and custom GLSL shaders. No external assets or build tools required.
 
 ## How to Run
-1. Save the generated code as `jet-game.html`.
-2. Open it directly in Chrome, Edge, or Firefox.
+Open the deployed site, or from this repo:
+
+```
+npm install
+npm run dev
+```
+
+Then press **Start**, **Gate Run**, or **Intercept**.
 
 ## Key Features
 * **Graphics:** PBR materials, ridged fractal terrain, procedural foliage, procedural coastal city, animated ocean waves spectrum, volumetric clouds, raymarched vapor, screen-space reflections (SSR), god rays, and anamorphic lens flare.
