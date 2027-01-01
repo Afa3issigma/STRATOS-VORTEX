@@ -1,6 +1,6 @@
 # STRATOS // VORTEX
 
-A WebGL flight game built with Three.js and custom GLSL shaders. The aircraft, buildings, terrain textures and daylight sky are served locally from `public/assets`.
+A WebGL flight game built with Three.js and custom GLSL shaders. The aircraft, buildings, terrain textures and daylight sky are served locally from `src/stratos/assets`.
 
 ## How to Run
 Open the deployed site, or from this repo:
@@ -39,8 +39,8 @@ Move on to prompt.md after this.
 
 ## World assets
 
-Distances use metres. The Lumen [waterfront script](art/lumen/waterfront.js) builds the four tower models. Run it in a new [Lumen](https://lumen-blender-web.vercel.app) scene with Automate, then download the scene GLB to `public/assets/models/waterfront.glb`. The game places the towers and adds window textures. See the [photography credits](public/assets/textures/CREDITS.md) for the surface maps and sky.
+Distances use metres. The Lumen [waterfront script](art/lumen/waterfront.js) builds the four tower models. Run it in a new [Lumen](https://lumen-blender-web.vercel.app) scene with Automate, then download the scene GLB to `src/stratos/assets/models/waterfront.glb`. The game places the towers and adds window textures. See the [photography credits](src/stratos/assets/textures/CREDITS.md) for the surface maps and sky.
 
-The [Meridian aircraft script](art/lumen/meridian.js) exports the airframe, materials and hinge locations from Lumen. Download the scene as `public/assets/models/jet.glb`. The game adds the wing markings, tail emblem and animations.
+The [Meridian aircraft script](art/lumen/meridian.js) exports the airframe, materials and hinge locations from Lumen. Download the scene as `src/stratos/assets/models/jet.glb`. The game adds the wing markings, tail emblem and animations.
 
 Run the flight and terrain checks with `node --test scripts/{dimensions,flight,terrain,valley,world}.test.mjs` in Bash.

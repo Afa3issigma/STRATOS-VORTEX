@@ -1,5 +1,5 @@
 // Meridian • original light jet for Lumen Automate. Metres, Y up, nose -Z.
-// Run in a new scene, then Download scene GLB as public/assets/models/jet.glb.
+// Run in a new scene, then Download scene GLB as src/stratos/assets/models/jet.glb.
 /* global lumen */
 if (lumen.objects.some((o) => !["Cube", "Sun", "Fill", "Camera"].includes(o.name)))
   throw new Error("Start with a new scene");

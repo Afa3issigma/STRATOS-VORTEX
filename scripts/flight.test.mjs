@@ -114,7 +114,7 @@ test("reject hard landings, unextended gear, excessive bank and water", () => {
 });
 
 test("Lumen control surfaces use their hinges and all three gear assemblies retract", async () => {
-  const file = await readFile(new URL("../public/assets/models/jet.glb", import.meta.url));
+  const file = await readFile(new URL("../src/stratos/assets/models/jet.glb", import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(
     file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
     "",

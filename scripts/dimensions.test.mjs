@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { placeBuildings, prototypes } from "../src/stratos/city.ts";
 
 async function load(asset) {
-  const file = await readFile(new URL("../public/assets/models/" + asset + ".glb", import.meta.url));
+  const file = await readFile(new URL("../src/stratos/assets/models/" + asset + ".glb", import.meta.url));
   return (await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), ""))
     .scene;
 }

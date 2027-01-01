@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import jetUrl from "./assets/models/jet.glb?url";
+import droneUrl from "./assets/models/drone.glb?url";
+import pineUrl from "./assets/models/pine.glb?url";
+import bridgeUrl from "./assets/models/bridge.glb?url";
+import waterfrontUrl from "./assets/models/waterfront.glb?url";
 import { paintMeridian, rigMeridian } from "./airframe";
 import { advanceFlight, runwayContact, trimmedFlight, wheelHeight } from "./flight";
 import { cockpit } from "./cockpit";
@@ -1452,21 +1457,35 @@ export function mountStratos(root: HTMLElement) {
   camera.position.set(state.pos.x, state.pos.y + 8, state.pos.z + 24);
   camera.lookAt(state.pos);
 
+  // Production caches /assets for a year. Vite's content-hashed URLs keep
+  // each deployment's model data paired with the code that animates it.
+  async function loadModel(url: string, label: string) {
+    try {
+      return await loader.loadAsync(url);
+    } catch (cause) {
+      throw new Error(`Could not load the ${label} model.`, { cause });
+    }
+  }
+
+  let setupStage = "";
   void (async () => {
     const [jetG, droneG, pineG, bridgeG, waterfront] = await Promise.all([
-      loader.loadAsync("/assets/models/jet.glb"),
-      loader.loadAsync("/assets/models/drone.glb"),
-      loader.loadAsync("/assets/models/pine.glb"),
-      loader.loadAsync("/assets/models/bridge.glb"),
-      loader.loadAsync("/assets/models/waterfront.glb"),
+      loadModel(jetUrl, "Meridian"),
+      loadModel(droneUrl, "drone"),
+      loadModel(pineUrl, "pine"),
+      loadModel(bridgeUrl, "bridge"),
+      loadModel(waterfrontUrl, "waterfront"),
       surfaces.ready,
     ]);
+    if (!running) return;
+    setupStage = "Meridian aircraft";
     strip(jetG.scene);
     animateJet = rigMeridian(jetG.scene);
     removeTransfers = paintMeridian(jetG.scene);
     craft.add(jetG.scene);
     tagEmissive(jetG.scene);
 
+    setupStage = "drone fleet";
     const spots = [
       { cx: 80, cz: -180, r: 90 },
       { cx: 420, cz: 40, r: 70 },
@@ -1487,10 +1506,13 @@ export function mountStratos(root: HTMLElement) {
       drones.push({ obj, rotors, cx: s.cx, cz: s.cz, r: s.r, ang: i, alive: true, hide: 0 });
     });
 
+    setupStage = "landscape";
     chunks.setPine(pineG.scene);
+    setupStage = "waterfront";
     buildCity(buildings, renderer, surfaces, waterfront.scene);
     tagEmissive(buildings);
     registerStructure(buildings);
+    setupStage = "bridge";
     strip(bridgeG.scene);
     bridgeG.scene.scale.setScalar(1);
     bridgeG.scene.position.set(280, 0, 268);
@@ -1501,7 +1523,10 @@ export function mountStratos(root: HTMLElement) {
     launchButtons.forEach((button) => { button.disabled = false; });
     applyTOD();
   })().catch((err) => {
-    intro.textContent = "Aircraft could not load. Check your connection and reload.";
+    if (!running) return;
+    intro.textContent = setupStage
+      ? `Could not prepare the ${setupStage}. Reload to try again.`
+      : `${err instanceof Error ? err.message : "Could not load game assets."} Reload to try again.`;
     const retry = launchButtons[0];
     retry.textContent = "Reload";
     retry.disabled = false;
