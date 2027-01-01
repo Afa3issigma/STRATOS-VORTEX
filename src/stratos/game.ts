@@ -113,105 +113,107 @@ export function mountStratos(root: HTMLElement) {
   ui.innerHTML = `
     <div class="boot" id="boot">
       <div class="boot-card">
-        <p class="boot-kicker">Coastal intercept</p>
         <p class="boot-mark">STRATOS</p>
         <p class="boot-vortex">// VORTEX</p>
-        <p class="boot-stage" id="boot-stage">Preparing the aircraft</p>
+        <p class="boot-stage" id="boot-stage">Initializing renderer</p>
         <div class="boot-track" aria-hidden="true"><i id="boot-bar"></i></div>
         <div class="boot-meta"><span id="boot-pct">0%</span></div>
-        <button class="boot-retry hidden" id="boot-retry" type="button">Reload</button>
+        <button class="boot-retry hidden" id="boot-retry" type="button">Retry</button>
       </div>
     </div>
-    <div class="menu msfs" id="menu">
-      <header class="ms-top">
-        <div class="ms-world">WORLD MAP</div>
-        <div class="ms-ident">
-          <img class="ms-thumb" src="/meridian-card.png" alt="" />
-          <div><b>Stratos</b><span>Meridian</span></div>
+    <div class="menu bay" id="menu">
+      <header class="bay-top">
+        <div>
+          <h1>STRATOS</h1>
+          <p class="vortex">// VORTEX</p>
         </div>
-        <div class="ms-route">
-          <label class="ms-field">
-            <span>FROM</span>
-            <select id="region"><option value="-1">Green Valley</option>${regions.map((r, i) => `<option value="${i}">${r.name}</option>`).join("")}</select>
-            <em>RUNWAY 36</em>
-          </label>
-          <div class="ms-swap" aria-hidden="true"></div>
-          <div class="ms-field">
-            <span>TO</span>
-            <strong>FREE FLIGHT</strong>
-            <em>OPEN</em>
-          </div>
-        </div>
-        <aside class="ms-wx">
-          <span>FLIGHT CONDITIONS</span>
-          <div class="ms-sky">
-            <label><input id="mouse" type="checkbox" /> Mouse steer</label>
-            <b id="best"></b>
-          </div>
-        </aside>
+        <button class="icon-btn" id="open-settings" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.2 7.2 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.5.42l-.36 2.54c-.59.22-1.14.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.7 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.82 14.5a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.44.34.6.22l2.39-.96c.49.4 1.04.72 1.63.94l.36 2.54c.05.24.26.42.5.42h3.8c.24 0 .44-.18.5-.42l.36-2.54c.59-.22 1.14-.54 1.63-.94l2.39.96c.22.12.46.02.6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.56ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z"/></svg>
+          Settings
+        </button>
       </header>
-      <div class="ms-body">
-        <nav class="ms-nav">
-          <div class="ms-tab">AIRCRAFT SELECTION</div>
-          <div class="modes">
-            <button class="primary" id="go-valley" type="button">Fly region</button>
-            <button id="go-free" type="button">Harbor</button>
-            <button id="go-gates" type="button">Gate run</button>
-            <button id="go-hunt" type="button">Intercept</button>
+      <button class="text-btn" id="reset-view" type="button">Reset view</button>
+      <aside class="bay-panel" id="bay-panel">
+        <p class="kicker">Flight configuration</p>
+        <h2>Twin-Engine<br>Business Jet</h2>
+        <dl class="specs">
+          <div><dt>Cruise</dt><dd>476 KT</dd></div>
+        </dl>
+        <div id="depart-block">
+          <p class="kicker depart-only">Departure region</p>
+          <div class="pick depart-only">
+            <button class="pick-btn" id="region-btn" type="button" aria-expanded="false" aria-controls="region-list">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5Z"/></svg>
+              <span id="region-label">Green Valley</span>
+              <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M7 10l5 5 5-5H7Z"/></svg>
+            </button>
+            <ul class="pick-list" id="region-list" hidden role="listbox"></ul>
+            <select id="region" class="sr" tabindex="-1"><option value="-1">Green Valley</option>${regions.map((r, i) => `<option value="${i}">${r.name}</option>`).join("")}</select>
           </div>
-        </nav>
-        <section class="ms-main">
-          <div class="ms-search">
-            <span>SEARCH</span>
-            <p class="lede">1 RESULT(S) FOUND</p>
+          <canvas id="region-map" width="360" height="150" aria-label="Departure map"></canvas>
+        </div>
+        <div id="mode-copy"></div>
+        <div id="cond-block">
+          <p class="kicker">Flight conditions</p>
+          <div class="conds" id="conds">
+            <button type="button" data-tod="2" class="on">Day</button>
+            <button type="button" data-tod="0">Golden Hour</button>
+            <button type="button" data-tod="1">Alpine Storm</button>
+            <button type="button" data-tod="3">Midnight</button>
           </div>
-          <div class="ms-filters">
-            <span class="on">ALL (1)</span>
-            <span>JETS (1)</span>
-            <span>TURBOPROPS (0)</span>
-            <span>AIRLINERS (0)</span>
-            <span>OTHERS (0)</span>
-          </div>
-          <div class="ms-grid">
-            <article class="ms-card">
-              <img class="ms-shot" src="/meridian-card.png" alt="Meridian" />
-              <header><i></i><span>Stratos</span><b>MERIDIAN</b></header>
-              <ul>
-                <li><span>Cruise speed</span><b>420 KTAS</b></li>
-                <li><span>Max altitude</span><b>45,000 FT</b></li>
-                <li><span>Endurance</span><b>3 HR</b></li>
-                <li><span>Range</span><b>1,800 NM</b></li>
-              </ul>
-            </article>
-          </div>
-        </section>
-      </div>
-      <footer class="ms-foot"><kbd>ESC</kbd> CLOSE</footer>
+        </div>
+        <p class="lede" hidden>Ready</p>
+        <p id="best" class="best"></p>
+        <div class="modes">
+          <button class="fly" id="go-valley" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 13.5 21 4l-6.2 16-3.2-6.2L3 13.5Z"/></svg>
+            Fly
+          </button>
+        </div>
+      </aside>
+      <nav class="modebar" aria-label="Game mode">
+        <button type="button" data-depart="valley" class="on">Free flight</button>
+        <button type="button" data-depart="harbor">Harbor</button>
+        <button type="button" data-depart="gates">Gate run</button>
+        <button type="button" data-depart="intercept">Intercept</button>
+      </nav>
+      <section class="sheet" id="sheet-settings" hidden>
+        <header><h3>Settings</h3><button type="button" id="close-settings">Close</button></header>
+        <label class="check"><input id="mouse" type="checkbox" /> Mouse steer</label>
+        <label class="check"><input id="mute" type="checkbox" /> Mute audio</label>
+        <p class="kicker">Graphics</p>
+        <div class="drawer" id="drawer">
+          <button type="button" data-k="refl">Reflections</button>
+          <button type="button" data-k="clouds">Clouds</button>
+          <button type="button" data-k="glow">God rays</button>
+          <button type="button" data-k="lens">Flare</button>
+          <button type="button" data-k="vapor">Vapor</button>
+          <button type="button" data-k="trees">Foliage</button>
+          <p class="fps" id="fps">FPS</p>
+        </div>
+        <p class="kicker">Controls</p>
+        <ul class="help">
+          <li><span>W S</span> Pitch</li>
+          <li><span>A D</span> Roll</li>
+          <li><span>Q E</span> Yaw</li>
+          <li><span>Shift</span> Throttle up</li>
+          <li><span>B</span> Throttle down</li>
+          <li><span>G</span> Gear</li>
+          <li><span>C</span> Camera</li>
+          <li><span>T</span> Conditions</li>
+          <li><span>H</span> Hide HUD</li>
+          <li><span>M</span> Mute</li>
+          <li><span>R</span> Restart</li>
+          <li><span>Space</span> Fire</li>
+        </ul>
+      </section>
     </div>
-    <div class="hud hidden" id="hud">
-      <header class="skyhud">
-        <button class="ghost" id="gfx" type="button">Graphics</button>
-        <div class="compass">
-          <canvas id="hdg-tape" width="760" height="48"></canvas>
-          <b id="hdg">000</b>
-        </div>
-        <div class="sky-meta">
-          <b id="tod">Day</b>
-          <b id="cam-label">Chase</b>
-        </div>
-      </header>
-      <div class="drawer" id="drawer">
-        <button type="button" data-k="refl">Reflections</button>
-        <button type="button" data-k="clouds">Clouds</button>
-        <button type="button" data-k="glow">God rays</button>
-        <button type="button" data-k="lens">Flare</button>
-        <button type="button" data-k="vapor">Vapor</button>
-        <button type="button" data-k="trees">Foliage</button>
-        <p class="fps" id="fps">FPS</p>
+    <div class="hud slim hidden" id="hud">
+      <button class="icon-btn fly-only" id="gfx" type="button" aria-label="Pause">Pause</button>
+      <div class="compass">
+        <canvas id="hdg-tape" width="720" height="64"></canvas>
+        <b id="hdg">000</b>
       </div>
-      <div id="course" hidden></div>
-      <div class="banner" id="banner"></div>
-      <div class="mist" id="mist"></div>
       <aside class="rail left">
         <span class="k">Airspeed</span>
         <div class="read" id="spd">0<em>kt</em></div>
@@ -219,22 +221,29 @@ export function mountStratos(root: HTMLElement) {
       </aside>
       <aside class="rail right">
         <span class="k">Altitude</span>
-        <div class="read" id="alt">0<em>m</em></div>
-        <span class="k">G <b id="g">1.0</b></span>
+        <div class="read" id="alt">0<em>ft</em></div>
+        <span class="k"><b id="g">0 AGL</b></span>
+        <span class="k">VS <b id="vs">0</b></span>
       </aside>
+      <div id="course" hidden></div>
+      <div class="banner" id="banner"></div>
+      <div class="mist" id="mist"></div>
       <footer class="deck">
-        <div class="deck-main">
-          <span id="mode-label">Free Flight</span>
+        <div class="deck-main" id="extras">
+          <span id="mode-label">Free flight</span>
           <span class="score" id="score">0</span>
           <span id="combo">combo 1</span>
+          <span id="tod">Day</span>
+          <span id="cam-label">Chase</span>
         </div>
         <div class="deck-power">
-          <span id="power-label">Throttle</span>
+          <span><span id="power-label">Throttle</span> <b id="thr-pct">0%</b></span>
           <div class="ab"><i id="ab"></i></div>
         </div>
         <div class="deck-flags">
           <b id="phase">AIR</b>
           <b id="gear">GEAR UP</b>
+          <b id="brake-flag" hidden>BRAKE</b>
           <b id="lock">No lock</b>
         </div>
         <div class="scope">
@@ -242,6 +251,13 @@ export function mountStratos(root: HTMLElement) {
           <button class="ghost" id="to-menu" type="button">Menu</button>
         </div>
       </footer>
+      <section class="sheet pause" id="sheet-pause" hidden>
+        <header><h3>Paused</h3></header>
+        <button type="button" id="resume">Resume</button>
+        <button type="button" id="restart">Restart flight</button>
+        <button type="button" id="pause-settings">Settings</button>
+        <button type="button" id="pause-menu">Return to menu</button>
+      </section>
       <div class="touch">
         <div class="stick" id="stick"><i id="knob"></i></div>
         <div class="pad">
@@ -250,7 +266,8 @@ export function mountStratos(root: HTMLElement) {
           <button type="button" id="t-fire">Fire</button>
         </div>
       </div>
-    </div>`;
+    </div>
+`;
   root.append(ui);
 
   const menu = root.querySelector<HTMLElement>("#menu")!;
@@ -269,7 +286,7 @@ export function mountStratos(root: HTMLElement) {
     bootBar.style.width = `${pct}%`;
     bootPct.textContent = `${pct}%`;
   };
-  bootTo("Preparing the aircraft", 0.04);
+  bootTo("Initializing renderer", 0.04);
   const hud = root.querySelector<HTMLElement>("#hud")!;
   const instruments = cockpit(hud);
   const banner = root.querySelector<HTMLElement>("#banner")!;
@@ -297,7 +314,16 @@ export function mountStratos(root: HTMLElement) {
   }
   bestEl.textContent = best ? `Best ${best}` : "";
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  } catch (err) {
+    bootStage.textContent = "WebGL is unavailable. This browser could not start the renderer.";
+    bootRetry.classList.remove("hidden");
+    bootRetry.addEventListener("click", () => window.location.reload());
+    console.error(err);
+    return () => {};
+  }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
@@ -726,6 +752,15 @@ export function mountStratos(root: HTMLElement) {
   }
 
   let valleyStart = false;
+  let paused = false;
+  let depart: "valley" | "harbor" | "gates" | "intercept" = "valley";
+  let chosenTod = 2;
+  let menuYaw = 0.61;
+  let menuDragging = false;
+  let menuIdle = 0;
+  let showcase = 16;
+  let lastAltY = 0;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const regionPicker = root.querySelector<HTMLSelectElement>("#region")!;
   function respawn() {
     const ground = heightAt(280, 430);
@@ -739,7 +774,19 @@ export function mountStratos(root: HTMLElement) {
     chunks.update(state.pos.x, state.pos.z, true);
     const initialSpeed = state.mode === "menu" ? 0 : valleyStart ? 108 : 180;
     Object.assign(state, trimmedFlight(initialSpeed, state.pos.y));
-    if (state.mode !== "free") state.pitch = state.mode === "gates" ? 0 : 0.02;
+    if (state.mode === "menu") {
+      const x = runway.x;
+      const z = runway.z;
+      state.pos.set(x, Math.max(heightAt(x, z), 0) + wheelHeight, z);
+      state.speed = 0;
+      state.pitch = 0;
+      state.roll = 0;
+      state.yaw = 0;
+      state.gear = true;
+      state.extension = 1;
+      state.onGround = true;
+      chunks.update(x, z, true);
+    } else if (state.mode !== "free") state.pitch = state.mode === "gates" ? 0 : 0.02;
     state.ab = 1;
     state.alive = true;
     state.crashT = 0;
@@ -831,7 +878,7 @@ export function mountStratos(root: HTMLElement) {
     hud.classList.toggle("hidden", mode === "menu");
     course.hidden = mode !== "gates";
     highlightGate();
-    const label = mode === "gates" ? "Gate Run" : mode === "intercept" ? "Intercept" : "Free Flight";
+    const label = mode === "gates" ? "Gate run" : mode === "intercept" ? "Intercept" : "Free flight";
     const ml = root.querySelector("#mode-label");
     if (ml) ml.textContent = label;
     const powerLabel = root.querySelector("#power-label");
@@ -845,10 +892,15 @@ export function mountStratos(root: HTMLElement) {
     }
   }
 
-  root.querySelector("#go-valley")?.addEventListener("click", () => showMode("free", true));
-  root.querySelector("#go-free")?.addEventListener("click", () => showMode("free"));
-  root.querySelector("#go-gates")?.addEventListener("click", () => showMode("gates"));
-  root.querySelector("#go-hunt")?.addEventListener("click", () => showMode("intercept"));
+  root.querySelector("#go-valley")?.addEventListener("click", () => {
+    const valley = depart === "valley";
+    const mode = depart === "gates" ? "gates" : depart === "intercept" ? "intercept" : "free";
+    showMode(mode, valley);
+    if (mode === "free") {
+      state.tod = chosenTod;
+      applyTOD();
+    }
+  });
   root.querySelector("#to-menu")?.addEventListener("click", () => {
     saveBest();
     showMode("menu");
@@ -856,9 +908,236 @@ export function mountStratos(root: HTMLElement) {
   root.querySelector("#mouse")?.addEventListener("change", (e) => {
     settings.mouse = (e.target as HTMLInputElement).checked;
   });
-  root.querySelector("#gfx")?.addEventListener("click", () => {
-    root.querySelector("#drawer")?.classList.toggle("open");
+  root.querySelector("#mute")?.addEventListener("change", (e) => {
+    settings.muted = (e.target as HTMLInputElement).checked;
   });
+  const settingsSheet = root.querySelector<HTMLElement>("#sheet-settings")!;
+  const pauseSheet = root.querySelector<HTMLElement>("#sheet-pause")!;
+  const regionList = root.querySelector<HTMLElement>("#region-list")!;
+  const regionBtn = root.querySelector<HTMLButtonElement>("#region-btn")!;
+  const regionLabel = root.querySelector<HTMLElement>("#region-label")!;
+  const map = root.querySelector<HTMLCanvasElement>("#region-map")!;
+  const mapCtx = map.getContext("2d")!;
+  const mapCache = new Map<string, ImageData>();
+  const departBlock = root.querySelector<HTMLElement>("#depart-block")!;
+  const condBlock = root.querySelector<HTMLElement>("#cond-block")!;
+  const modeCopy = root.querySelector<HTMLElement>("#mode-copy")!;
+  const bestRow = root.querySelector<HTMLElement>("#best")!;
+
+  function spotFor(kind: typeof depart) {
+    const index = Number(regionPicker.value);
+    if (kind === "valley") {
+      if (index >= 0 && regions[index]) {
+        const r = regions[index];
+        return { name: r.name, x: r.x, z: r.z + 400, span: 6400, runway: false, markX: r.x, markZ: r.z + 1100 };
+      }
+      return { name: "Green Valley", x: runway.x, z: 5200, span: 7800, runway: true, markX: runway.x, markZ: 6290 };
+    }
+    if (kind === "harbor") return { name: "Harbor", x: 280, z: 430, span: 2200, runway: false, markX: 280, markZ: 430 };
+    if (kind === "gates") return { name: "Gate run", x: 280, z: 120, span: 1800, runway: false, markX: 280, markZ: 120 };
+    return { name: "Intercept", x: 200, z: 40, span: 1800, runway: false, markX: 200, markZ: 40 };
+  }
+
+  function paintMap(force = false) {
+    const spot = spotFor(depart);
+    const key = `v3:${spot.name}:${spot.x}:${spot.z}:${spot.span}:${spot.markX}:${spot.markZ}`;
+    let data = mapCache.get(key);
+    const w = map.width;
+    const h = map.height;
+    if (!data || force) {
+      const cols = 80;
+      const rows = 36;
+      const heights = new Float32Array((cols + 1) * (rows + 1));
+      const biomes: string[] = new Array((cols + 1) * (rows + 1));
+      const spanZ = spot.span * (h / w);
+      for (let y = 0; y <= rows; y++) {
+        for (let x = 0; x <= cols; x++) {
+          const wx = spot.x + (x / cols - 0.5) * spot.span;
+          const wz = spot.z + (0.5 - y / rows) * spanZ;
+          const i = y * (cols + 1) + x;
+          heights[i] = heightAt(wx, wz);
+          biomes[i] = biomeAt(wx, wz);
+        }
+      }
+      data = mapCtx.createImageData(w, h);
+      const pix = data.data;
+      const sample = (gx: number, gy: number) => {
+        const x = Math.max(0, Math.min(cols, gx));
+        const y = Math.max(0, Math.min(rows, gy));
+        return heights[y * (cols + 1) + x];
+      };
+      for (let y = 0; y < h; y++) {
+        const gy = (y / h) * rows;
+        const y0 = Math.floor(gy);
+        const fy = gy - y0;
+        for (let x = 0; x < w; x++) {
+          const gx = (x / w) * cols;
+          const x0 = Math.floor(gx);
+          const fx = gx - x0;
+          const elev = sample(x0, y0) * (1 - fx) * (1 - fy)
+            + sample(x0 + 1, y0) * fx * (1 - fy)
+            + sample(x0, y0 + 1) * (1 - fx) * fy
+            + sample(x0 + 1, y0 + 1) * fx * fy;
+          const biome = biomes[Math.min(rows, y0) * (cols + 1) + Math.min(cols, x0)];
+          const slope = Math.abs(sample(x0 + 1, y0) - sample(x0, y0)) + Math.abs(sample(x0, y0 + 1) - sample(x0, y0));
+          let r = 62, g = 112, b = 64;
+          if (elev <= 0.45) { r = 16; g = 52; b = 82; }
+          else if (biome === "Copper Mesas" || biome === "Red Canyon") { r = 168; g = 108; b = 68; }
+          else if (biome === "Glacier Range" || biome === "Glacial Icefield") { r = 210; g = 220; b = 226; }
+          else if (biome === "Autumn Vale") { r = 176; g = 122; b = 48; }
+          else if (biome === "Boreal Lakes" || biome === "Emerald Rainforest") { r = 28; g = 82; b = 62; }
+          else if (biome === "Green Valley") { r = 72; g = 124; b = 58; }
+          else if (biome === "Coastal Megacity" || biome === "Neon Industrial") { r = 78; g = 84; b = 92; }
+          else if (biome === "Alpine Fjords") { r = 64; g = 108; b = 86; }
+          if (elev > 0.45) {
+            const rock = Math.min(1, Math.max(0, (elev - 160) / 700));
+            const snow = Math.min(1, Math.max(0, (elev - 480) / 280));
+            r += (148 - r) * rock; g += (142 - g) * rock; b += (132 - b) * rock;
+            r += (232 - r) * snow; g += (238 - g) * snow; b += (242 - b) * snow;
+            const light = 0.72 + Math.max(-0.28, Math.min(0.28, (sample(x0, y0) - sample(x0 + 1, y0)) / 28 - slope / 180));
+            r *= light; g *= light; b *= light;
+          }
+          const o = (y * w + x) * 4;
+          pix[o] = r; pix[o + 1] = g; pix[o + 2] = b; pix[o + 3] = 255;
+        }
+      }
+      mapCache.set(key, data);
+    }
+    mapCtx.putImageData(data, 0, 0);
+    const spanZ = spot.span * (h / w);
+    if (spot.runway) {
+      const x0 = ((runway.x - runway.width / 2 - spot.x) / spot.span + 0.5) * w;
+      const x1 = ((runway.x + runway.width / 2 - spot.x) / spot.span + 0.5) * w;
+      const y0 = (0.5 - (runway.z + runway.length / 2 - spot.z) / spanZ) * h;
+      const y1 = (0.5 - (runway.z - runway.length / 2 - spot.z) / spanZ) * h;
+      mapCtx.fillStyle = "rgba(236,242,246,0.92)";
+      mapCtx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.max(2, Math.abs(x1 - x0)), Math.max(2, Math.abs(y1 - y0)));
+    }
+    const mx = ((spot.markX - spot.x) / spot.span + 0.5) * w;
+    const my = (0.5 - (spot.markZ - spot.z) / spanZ) * h;
+    mapCtx.strokeStyle = "#f3f7fc";
+    mapCtx.fillStyle = "#20b7e5";
+    mapCtx.lineWidth = 2;
+    mapCtx.beginPath();
+    mapCtx.arc(mx, my, 6, 0, Math.PI * 2);
+    mapCtx.fill();
+    mapCtx.stroke();
+    mapCtx.fillStyle = "#f3f7fc";
+    mapCtx.font = "600 12px Sora, sans-serif";
+    mapCtx.fillText("N", 8, 16);
+  }
+
+  function syncDepart() {
+    root.querySelectorAll<HTMLButtonElement>(".modebar button").forEach((btn) => {
+      btn.classList.toggle("on", btn.dataset.depart === depart);
+    });
+    const spot = spotFor(depart);
+    const valley = depart === "valley";
+    root.querySelectorAll<HTMLElement>(".depart-only").forEach((el) => { el.hidden = !valley; });
+    condBlock.hidden = depart === "gates" || depart === "intercept";
+    bestRow.hidden = depart !== "gates";
+    if (depart === "harbor") modeCopy.textContent = "Starts over the waterfront. Same aircraft, city circuit.";
+    else if (depart === "gates") modeCopy.textContent = "Timed gates. Best score is kept for this mode.";
+    else if (depart === "intercept") modeCopy.textContent = "Drone intercept. Lock and fire are unchanged.";
+    else modeCopy.textContent = "";
+    regionLabel.textContent = valley ? (regionPicker.selectedOptions[0]?.textContent ?? "Green Valley") : spot.name;
+    paintMap();
+  }
+
+  regionPicker.querySelectorAll("option").forEach((opt) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = opt.textContent ?? "";
+    btn.dataset.value = opt.value;
+    btn.addEventListener("click", () => {
+      regionPicker.value = opt.value;
+      regionLabel.textContent = btn.textContent;
+      regionList.hidden = true;
+      regionBtn.setAttribute("aria-expanded", "false");
+      paintMap(true);
+    });
+    li.append(btn);
+    regionList.append(li);
+  });
+  regionBtn.addEventListener("click", () => {
+    const open = regionList.hidden;
+    regionList.hidden = !open;
+    regionBtn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      const r = regionBtn.getBoundingClientRect();
+      regionList.style.position = "fixed";
+      regionList.style.top = `${r.bottom + 6}px`;
+      regionList.style.left = `${r.left}px`;
+      regionList.style.width = `${r.width}px`;
+    }
+  });
+  root.addEventListener("pointerdown", (e) => {
+    if (!regionList.hidden && !regionBtn.contains(e.target as Node) && !regionList.contains(e.target as Node)) {
+      regionList.hidden = true;
+      regionBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+  root.querySelectorAll<HTMLButtonElement>(".modebar button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      depart = (btn.dataset.depart as typeof depart) || "valley";
+      syncDepart();
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("#conds button").forEach((btn) => {
+    const sync = () => btn.classList.toggle("on", Number(btn.dataset.tod) === chosenTod);
+    sync();
+    btn.addEventListener("click", () => {
+      chosenTod = Number(btn.dataset.tod);
+      state.tod = chosenTod;
+      applyTOD();
+      root.querySelectorAll<HTMLButtonElement>("#conds button").forEach((b) => b.classList.toggle("on", Number(b.dataset.tod) === chosenTod));
+    });
+  });
+  root.querySelector("#pause-settings")?.addEventListener("click", () => {
+    hud.append(settingsSheet);
+    settingsSheet.hidden = false;
+    pauseSheet.hidden = true;
+  });
+  const openSettings = (show: boolean) => { settingsSheet.hidden = !show; };
+  root.querySelector("#open-settings")?.addEventListener("click", () => openSettings(settingsSheet.hidden));
+  root.querySelector("#close-settings")?.addEventListener("click", () => {
+    settingsSheet.hidden = true;
+    menu.append(settingsSheet);
+    if (state.mode !== "menu" && paused) pauseSheet.hidden = false;
+  });
+  const setPaused = (on: boolean) => {
+    paused = on;
+    pauseSheet.hidden = !on;
+    if (on) clearControls();
+  };
+  root.querySelector("#gfx")?.addEventListener("click", () => { if (state.mode !== "menu") setPaused(true); });
+  root.querySelector("#resume")?.addEventListener("click", () => setPaused(false));
+  root.querySelector("#restart")?.addEventListener("click", () => { setPaused(false); respawn(); });
+  root.querySelector("#pause-menu")?.addEventListener("click", () => {
+    setPaused(false);
+    saveBest();
+    showMode("menu");
+  });
+  const stageDrag = (e: PointerEvent) => {
+    if (state.mode !== "menu" || settingsSheet.hidden === false) return;
+    const panel = root.querySelector("#bay-panel");
+    const sheet = settingsSheet;
+    if (panel?.contains(e.target as Node) || sheet.contains(e.target as Node)) return;
+    if ((e.target as HTMLElement).closest("button, a, input, select, label")) return;
+    menuDragging = true;
+    menuIdle = 0;
+    root.setPointerCapture(e.pointerId);
+  };
+  root.addEventListener("pointerdown", stageDrag);
+  root.addEventListener("pointermove", (e) => {
+    if (!menuDragging) return;
+    menuYaw += e.movementX * 0.005;
+    menuIdle = 0;
+  });
+  root.addEventListener("pointerup", () => { menuDragging = false; });
+  root.querySelector("#reset-view")?.addEventListener("click", () => { menuYaw = 0.61; menuIdle = 0; });
+  syncDepart();
   root.querySelectorAll<HTMLButtonElement>("#drawer button").forEach((btn) => {
     const k = btn.dataset.k as keyof typeof settings;
     const sync = () => btn.classList.toggle("on", Boolean(settings[k]));
@@ -911,6 +1190,21 @@ export function mountStratos(root: HTMLElement) {
   const onKey = (e: KeyboardEvent, down: boolean) => {
     if (down) {
       if (e.repeat) return;
+      if (e.code === "Escape") {
+        if (!regionList.hidden) {
+          regionList.hidden = true;
+          regionBtn.setAttribute("aria-expanded", "false");
+          return;
+        }
+        if (!settingsSheet.hidden) {
+          settingsSheet.hidden = true;
+          menu.append(settingsSheet);
+          if (state.mode !== "menu" && paused) pauseSheet.hidden = false;
+          return;
+        }
+        if (state.mode !== "menu") setPaused(!paused);
+        return;
+      }
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
       held.add(e.code);
       if (e.code === "KeyC") state.camMode = (state.camMode + 1) % 3;
@@ -1008,6 +1302,7 @@ export function mountStratos(root: HTMLElement) {
   }
 
   function sim(dt: number, input: ReturnType<typeof readInput>) {
+    if (paused) return;
     if (state.mode === "menu" || !state.alive) {
       if (!state.alive) {
         state.crashT -= dt;
@@ -1163,8 +1458,11 @@ export function mountStratos(root: HTMLElement) {
         lockName = "LOCK";
       }
     }
-    const lockEl = root.querySelector("#lock");
-    if (lockEl) lockEl.textContent = state.mode === "intercept" ? lockName : biomeAt(state.pos.x, state.pos.z);
+    const lockEl = root.querySelector<HTMLElement>("#lock");
+    if (lockEl) {
+      lockEl.hidden = state.mode !== "intercept";
+      if (state.mode === "intercept") lockEl.textContent = lockName;
+    }
 
     if (input.fireEdge) fire();
     for (const m of missiles) {
@@ -1321,16 +1619,39 @@ export function mountStratos(root: HTMLElement) {
     const speedRatio = THREE.MathUtils.smoothstep(state.speed,90,420);
     const approach = valleyStart && state.camMode === 0;
     const follow = (approach ? 24 : 29) + speedRatio*5;
-    const targetFov = state.mode === "menu" ? 57 : (approach ? 49 : 64) + speedRatio*(free ? 5 : 13) + (burn && !free ? 4 : 0);
+    const targetFov = state.mode === "menu" ? 36 : (approach ? 49 : 64) + speedRatio*(free ? 5 : 13) + (burn && !free ? 4 : 0);
     camera.fov = lastCam < 0 ? targetFov : THREE.MathUtils.damp(camera.fov,targetFov,4,dt);
     if (lastCam !== state.camMode) chaseDir.copy(forward);
     lastCam = state.mode === "menu" ? -1 : state.camMode;
     craft.visible = state.mode === "menu" || state.camMode !== 1;
+    if (state.mode !== "menu" && camera.view?.enabled) camera.clearViewOffset();
     if (state.mode === "menu") {
-      const angle = 0.82 + 0.32 * Math.sin(time * 0.14);
-      camera.position.set(280 + 34 * Math.sin(angle), state.pos.y + 10, 430 + 34 * Math.cos(angle));
+      const wpx = root.clientWidth || 1;
+      const hpx = root.clientHeight || 1;
+      const portrait = hpx > wpx * 1.05;
+      const fov = 36;
+      const vFov = (fov * Math.PI) / 180;
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * (wpx / hpx));
+      if (!menuDragging) menuIdle += dt;
+      if (!menuDragging && menuIdle > 4 && !reduceMotion) menuYaw = 0.61 + Math.sin(time * 0.12) * 0.045;
+      const elev = 0.17;
+      const panelW = portrait ? 0 : Math.min(400, Math.max(300, wpx - 96));
+      const openW = portrait ? wpx * 0.9 : Math.max(280, wpx - panelW - 96);
+      const angular = 2 * Math.atan(Math.tan(hFov / 2) * (openW / wpx) * (portrait ? 0.72 : 0.78));
+      const dist = Math.max(9, (showcase * 0.38) / Math.tan(angular / 2));
+      const horiz = dist * Math.cos(elev);
+      const camY = state.pos.y + dist * Math.sin(elev);
+      camera.position.set(
+        state.pos.x + Math.sin(menuYaw) * horiz,
+        camY,
+        state.pos.z - Math.cos(menuYaw) * horiz,
+      );
       camera.up.set(0, 1, 0);
-      camera.lookAt(tmp.copy(state.pos).addScaledVector(right,-8));
+      camera.lookAt(state.pos.x, state.pos.y + 1.15, state.pos.z);
+      const openCenter = portrait ? wpx * 0.5 : (wpx - panelW - 48) * 0.5;
+      const dx = wpx * 0.5 - openCenter;
+      const dy = portrait ? hpx * 0.28 : 0;
+      camera.setViewOffset(wpx, hpx, dx, dy, wpx, hpx);
     } else if (state.camMode === 1) {
       desired.copy(state.pos).addScaledVector(forward, 4.65).addScaledVector(upV, 0.52);
       camera.position.copy(desired);
@@ -1415,23 +1736,41 @@ export function mountStratos(root: HTMLElement) {
     const knots = state.speed * 1.944;
     const set = (id: string, text: string) => {
       const el = root.querySelector(id);
-      if (el) el.textContent = text;
+      if (el && el.textContent !== text) el.textContent = text;
     };
-    set("#spd", `${Math.round(knots)}`);
-    const spdEm = root.querySelector("#spd");
-    if (spdEm) spdEm.innerHTML = `${Math.round(knots)}<em>kt</em>`;
+    const spdEl = root.querySelector("#spd");
+    const spdText = `${Math.round(knots)}<em>kt</em>`;
+    if (spdEl && spdEl.innerHTML !== spdText) spdEl.innerHTML = spdText;
     set("#mach", (state.speed / (free ? 340 : 295)).toFixed(2));
     const agl = state.pos.y - Math.max(heightAt(state.pos.x, state.pos.z), 0);
+    const mslFt = Math.round(state.pos.y * 3.28084);
+    const aglFt = Math.round(agl * 3.28084);
     const altEl = root.querySelector("#alt");
-    if (altEl) altEl.innerHTML = `${Math.round(agl)}<em>m</em>`;
-    set("#g", state.g.toFixed(1));
+    const altText = `${mslFt}<em>ft</em>`;
+    if (altEl && altEl.innerHTML !== altText) altEl.innerHTML = altText;
+    set("#g", `${aglFt} AGL`);
+    const vs = Math.round(((state.pos.y - lastAltY) / Math.max(dt, 0.016)) * 196.85);
+    lastAltY = state.pos.y;
+    set("#vs", `${vs >= 0 ? "+" : ""}${vs}`);
+    const extras = root.querySelector<HTMLElement>("#extras");
+    if (extras) extras.hidden = state.mode === "free" && state.score < 1;
     set("#score", `${Math.floor(state.score)}`);
     set("#combo", `combo ${state.combo.toFixed(1)}`);
     const camNames = ["Chase", "Cockpit", "Profile"];
     set("#cam-label", camNames[state.camMode] ?? "Chase");
-    paintHeading(state.yaw);
+    if (state.mode !== "menu") {
+      const place = biomeAt(state.pos.x, state.pos.z);
+      const modeName = state.mode === "gates" ? "Gate run" : state.mode === "intercept" ? "Intercept" : "Free flight";
+      set("#mode-label", `${modeName} · ${place}`);
+    }
+    if (state.mode !== "menu") paintHeading(state.yaw);
+    const thr = free ? state.throttle : state.ab;
+    set("#thr-pct", `${Math.round(thr * 100)}%`);
     const ab = root.querySelector<HTMLElement>("#ab");
-    if (ab) ab.style.transform = `scaleX(${free ? state.throttle : state.ab})`;
+    if (ab) ab.style.transform = `scaleX(${thr})`;
+    const braking = pressed("KeyB") || pressed("ControlLeft") || pressed("ControlRight") || stick.brake;
+    const brakeEl = root.querySelector<HTMLElement>("#brake-flag");
+    if (brakeEl) brakeEl.hidden = !braking;
     banner.textContent = state.messageT > 0 ? state.message : "";
     banner.classList.toggle("show", state.messageT > 0);
     const fpsEl = root.querySelector("#fps");
@@ -1439,8 +1778,12 @@ export function mountStratos(root: HTMLElement) {
     const phase = root.querySelector("#phase");
     if (phase) phase.textContent = state.onGround ? "GND" : "AIR";
     const gearEl = root.querySelector("#gear");
-    if (gearEl) gearEl.textContent = free && state.extension > 0 && state.extension < 1
-      ? (state.gear ? "EXTENDING" : "RETRACTING") : state.gear ? "GEAR DOWN" : "GEAR UP";
+    if (gearEl) {
+      const moving = free && state.extension > 0.02 && state.extension < 0.98;
+      gearEl.textContent = moving ? (state.gear ? "GEAR EXTENDING" : "GEAR RETRACTING") : state.gear ? "GEAR DOWN" : "GEAR UP";
+      gearEl.classList.toggle("warn", moving || (state.gear && !state.onGround && state.speed > 80));
+      gearEl.classList.toggle("ok", !moving && !(state.gear && !state.onGround && state.speed > 80));
+    }
     if (state.mode === "gates") {
       tmp.copy(gates[state.gate].position).sub(state.pos);
       const bearing = Math.atan2(tmp.x, -tmp.z) + state.yaw;
@@ -1461,31 +1804,32 @@ export function mountStratos(root: HTMLElement) {
     hdgEl.textContent = String(Math.round(hdg)).padStart(3, "0");
     const w = tape.width;
     tctx.clearRect(0, 0, w, tape.height);
-    const span = 80;
+    const span = 70;
     const px = w / span;
-    tctx.lineWidth = 2;
-    tctx.font = "600 22px 'Barlow Condensed', sans-serif";
+    tctx.lineWidth = 1.5;
+    tctx.font = "500 18px 'Barlow Condensed', sans-serif";
     tctx.textAlign = "center";
     tctx.textBaseline = "top";
-    for (let d = Math.floor(hdg - span / 2); d <= hdg + span / 2; d += 1) {
+    const cardinal: Record<number, string> = { 0: "N", 90: "E", 180: "S", 270: "W" };
+    for (let d = Math.floor((hdg - span / 2) / 5) * 5; d <= hdg + span / 2; d += 5) {
       const x = w / 2 + (d - hdg) * px;
       const mark = ((d % 360) + 360) % 360;
       const major = mark % 10 === 0;
-      tctx.strokeStyle = major ? "#f4f7fb" : "rgba(244,247,251,0.35)";
+      tctx.strokeStyle = major ? "#f3f7fc" : "rgba(243,247,252,0.4)";
       tctx.beginPath();
-      tctx.moveTo(x, major ? 4 : 16);
-      tctx.lineTo(x, 30);
+      tctx.moveTo(x, major ? 2 : 10);
+      tctx.lineTo(x, major ? 16 : 14);
       tctx.stroke();
-      if (mark % 30 === 0 && Math.abs(d - hdg) > 8) {
-        tctx.fillStyle = "#f4f7fb";
-        tctx.fillText(String(mark).padStart(3, "0"), x, 34);
+      if (mark % 30 === 0) {
+        tctx.fillStyle = "#f3f7fc";
+        tctx.fillText(cardinal[mark] ?? String(mark).padStart(3, "0"), x, 18);
       }
     }
-    tctx.fillStyle = "#3ddcff";
+    tctx.fillStyle = "#20b7e5";
     tctx.beginPath();
     tctx.moveTo(w / 2, 0);
-    tctx.lineTo(w / 2 - 8, 14);
-    tctx.lineTo(w / 2 + 8, 14);
+    tctx.lineTo(w / 2 - 6, 10);
+    tctx.lineTo(w / 2 + 6, 10);
     tctx.fill();
   }
 
@@ -1604,21 +1948,31 @@ export function mountStratos(root: HTMLElement) {
   }
   void (async () => {
     const [jetG, droneG, pineG, bridgeG, waterfront, neighborhood] = await Promise.all([
-      loadModel(jetUrl, "Meridian aircraft"),
-      loadModel(droneUrl, "Drone fleet"),
-      loadModel(pineUrl, "Forest"),
-      loadModel(bridgeUrl, "Harbor bridge"),
-      loadModel(waterfrontUrl, "Waterfront"),
-      loadModel(neighborhoodUrl, "Neighborhoods"),
+      loadModel(jetUrl, "Loading aircraft"),
+      loadModel(droneUrl, "Loading aircraft"),
+      loadModel(pineUrl, "Preparing terrain"),
+      loadModel(bridgeUrl, "Generating environment"),
+      loadModel(waterfrontUrl, "Generating environment"),
+      loadModel(neighborhoodUrl, "Preparing terrain"),
       surfaces.ready,
     ]);
     if (!running) return;
-    bootTo("Rigging the Meridian", 0.78);
-    setupStage = "Meridian aircraft";
+    bootTo("Preparing flight systems", 0.78);
+    setupStage = "aircraft";
     strip(jetG.scene);
     animateJet = rigMeridian(jetG.scene);
     removeTransfers = paintMeridian(jetG.scene);
     craft.add(jetG.scene);
+    const fitted = new THREE.Box3();
+    jetG.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const part = new THREE.Box3().setFromObject(o);
+      const size = part.getSize(new THREE.Vector3());
+      if (size.x > 24 || size.y > 12 || size.z > 24) return;
+      fitted.union(part);
+    });
+    const size = fitted.isEmpty() ? new THREE.Vector3(14.5, 4, 14.5) : fitted.getSize(new THREE.Vector3());
+    showcase = 14.6;
     tagEmissive(jetG.scene);
 
     setupStage = "drone fleet";
@@ -1646,7 +2000,7 @@ export function mountStratos(root: HTMLElement) {
     chunks.setPine(pineG.scene);
     const housing = neighborhoodModels(neighborhood.scene);
     chunks.setHouses(housing);
-    bootTo("Placing the waterfront", 0.9);
+    bootTo("Generating environment", 0.9);
     setupStage = "waterfront";
     buildCity(buildings, renderer, surfaces, waterfront.scene, housing);
     tagEmissive(buildings);
@@ -1658,7 +2012,7 @@ export function mountStratos(root: HTMLElement) {
     tagEmissive(bridgeG.scene);
     scene.add(bridgeG.scene);
     registerStructure(bridgeG.scene);
-    bootTo("Ready", 1);
+    bootTo("Ready for departure", 1);
     intro.textContent = description;
     launchButtons.forEach((button) => { button.disabled = false; });
     boot.classList.add("hidden");

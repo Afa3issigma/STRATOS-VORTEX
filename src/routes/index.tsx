@@ -25,11 +25,11 @@ function Home() {
     <main ref={ref} className="stratos-root">
       <div className="boot" id="boot">
         <div className="boot-card">
-          <p className="boot-kicker">Coastal intercept</p>
           <p className="boot-mark">STRATOS</p>
           <p className="boot-vortex">// VORTEX</p>
-          <p className="boot-stage">Loading systems</p>
-          <div className="boot-track" aria-hidden="true"><i style={{ width: "18%" }} /></div>
+          <p className="boot-stage">Initializing renderer</p>
+          <div className="boot-track" aria-hidden="true"><i style={{ width: "4%" }} /></div>
+          <div className="boot-meta"><span>4%</span></div>
         </div>
       </div>
     </main>
