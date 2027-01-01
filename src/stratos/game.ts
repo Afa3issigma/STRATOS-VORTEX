@@ -350,8 +350,8 @@ export function mountStratos(root: HTMLElement) {
       sunDir: { value: sunDir },
       sunColor: { value: new THREE.Color("#ffe0b0") },
       horizon: { value: new THREE.Color("#e4a15a") },
-      deep: { value: new THREE.Color("#061018") },
-      shallow: { value: new THREE.Color("#0c3e48") },
+      deep: { value: new THREE.Color("#062433") },
+      shallow: { value: new THREE.Color("#0e6674") },
       refl: { value: reflTarget.texture },
       reflAmt: { value: 0.45 },
       res: { value: new THREE.Vector2(1, 1) },
@@ -373,10 +373,10 @@ export function mountStratos(root: HTMLElement) {
         vec2 xz = position.xz;
         float amp = mix(1.0, 2.4, storm);
         float h = 0.0; float dx = 0.0; float dz = 0.0;
-        wave(normalize(vec2(1.0, 0.25)), 1.05 * amp, 0.038, 0.9, h, dx, dz, xz);
-        wave(normalize(vec2(-0.35, 1.0)), 0.62 * amp, 0.07, 1.35, h, dx, dz, xz);
-        wave(normalize(vec2(0.7, -0.55)), 0.32 * amp, 0.14, 1.8, h, dx, dz, xz);
-        wave(normalize(vec2(-0.9, -0.15)), 0.16 * amp, 0.24, 2.4, h, dx, dz, xz);
+        wave(normalize(vec2(1.0, 0.2)), 0.42 * amp, 0.03, 0.75, h, dx, dz, xz);
+        wave(normalize(vec2(-0.2, 1.0)), 0.26 * amp, 0.05, 1.05, h, dx, dz, xz);
+        wave(normalize(vec2(0.6, -0.4)), 0.12 * amp, 0.09, 1.4, h, dx, dz, xz);
+        wave(normalize(vec2(-0.8, 0.1)), 0.06 * amp, 0.16, 1.8, h, dx, dz, xz);
         vec3 p = position + vec3(dx * 0.35, h, dz * 0.35);
         vec4 w = modelMatrix * vec4(p, 1.0);
         vWorld = w.xyz;
@@ -405,19 +405,16 @@ export function mountStratos(root: HTMLElement) {
         vec3 n = normalize(vNormal);
         vec3 view = normalize(cameraPosition - vWorld);
         float fres = pow(1.0 - max(dot(n, view), 0.0), 4.5);
-        vec3 col = mix(deep, shallow, fres * 0.22);
+        vec3 col = mix(deep, shallow, fres * 0.18 + 0.08);
         vec3 halfv = normalize(normalize(sunDir) + view);
         float ndh = max(dot(n, halfv), 0.0);
-        float spec = pow(ndh, 420.0);
-        float glitter = pow(ndh, 48.0) * smoothstep(0.62, 0.92, noise(vWorld.xz * 0.85 + time));
-        col += sunColor * (spec * 1.15 + glitter * 0.28);
+        float spec = pow(ndh, 140.0);
+        col += sunColor * spec * 0.9;
         float isle = length(vWorld.xz) / 1650.0;
-        float ring = smoothstep(0.08, 0.0, abs(isle - 0.72));
-        float bay = smoothstep(28.0, 3.0, abs(vWorld.z - 268.0));
+        float ring = smoothstep(0.06, 0.0, abs(isle - 0.72));
+        float bay = smoothstep(22.0, 2.0, abs(vWorld.z - 268.0));
         bay *= smoothstep(30.0, 140.0, vWorld.x) * smoothstep(560.0, 430.0, vWorld.x);
-        float crest = smoothstep(0.25, 0.85, length(n.xz));
-        float foam = max(ring * 0.9, bay * 0.75);
-        foam = max(foam, crest * bay);
+        float foam = max(ring, bay) * 0.55;
         col = mix(col, vec3(0.86, 0.92, 0.94), foam * 0.62);
         vec2 uv = gl_FragCoord.xy / res;
         vec3 mirror = texture2D(refl, vec2(uv.x, 1.0 - uv.y)).rgb;
@@ -478,11 +475,11 @@ export function mountStratos(root: HTMLElement) {
   tGeo.rotateX(-Math.PI / 2);
   const tPos = tGeo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(tPos.count * 3);
-  const sand = new THREE.Color("#b7a07a");
-  const grass = new THREE.Color("#3d6a45");
-  const rock = new THREE.Color("#5c636c");
+  const sand = new THREE.Color("#c4b48a");
+  const grass = new THREE.Color("#2f6b3c");
+  const rock = new THREE.Color("#6d655c");
   const snow = new THREE.Color("#e7eef4");
-  const wet = new THREE.Color("#1c3a44");
+  const wet = new THREE.Color("#1a3338");
   for (let i = 0; i < tPos.count; i++) {
     const x = tPos.getX(i);
     const z = tPos.getZ(i);
@@ -493,15 +490,17 @@ export function mountStratos(root: HTMLElement) {
     if (h > 1.2) col.lerp(sand, smooth(h / 8));
     if (h > 6) col.lerp(grass, smooth((h - 6) / 18) * (1 - smooth((s - 0.18) / 0.45)));
     if (s > 0.22) col.lerp(rock, smooth((s - 0.22) / 0.38));
-    if (h > 125) col.lerp(snow, smooth((h - 125) / 45) * (1 - smooth((s - 0.35) / 0.4)));
+    if (h > 210) col.lerp(snow, smooth((h - 210) / 50));
     colors[i * 3] = col.r;
     colors[i * 3 + 1] = col.g;
     colors[i * 3 + 2] = col.b;
   }
   tGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   tGeo.computeVertexNormals();
-  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.03 });
+  const detailTex = makeTerrainDetail(renderer);
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 });
   terrainMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uDetail = { value: detailTex };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;")
       .replace(
@@ -509,40 +508,25 @@ export function mountStratos(root: HTMLElement) {
         "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * normal);",
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-        varying vec3 vWPos;
-        varying vec3 vWNorm;
-        float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float n2(vec2 p){
-          vec2 i = floor(p); vec2 f = fract(p); vec2 u = f*f*(3.0-2.0*f);
-          return mix(mix(hsh(i), hsh(i+vec2(1.0,0.0)), u.x), mix(hsh(i+vec2(0.0,1.0)), hsh(i+vec2(1.0,1.0)), u.x), u.y);
-        }
-        float fbm(vec2 p){ float a=0.5; float s=0.0; for(int i=0;i<4;i++){ s+=a*n2(p); p*=2.13; a*=0.5;} return s; }
-        float tri(vec3 p){
-          vec3 w = abs(normalize(vWNorm));
-          w = pow(w, vec3(3.0));
-          w /= (w.x + w.y + w.z + 0.0001);
-          return fbm(p.yz*1.8)*w.x + fbm(p.xz*1.8)*w.y + fbm(p.xy*1.8)*w.z;
-        }`,
-      )
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nuniform sampler2D uDetail;")
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-        float rockM = smoothstep(0.18, 0.48, slope);
-        float snowM = smoothstep(130.0, 190.0, vWPos.y) * (1.0 - smoothstep(0.28, 0.62, slope));
-        float sandM = smoothstep(0.2, 2.5, vWPos.y) * (1.0 - smoothstep(2.5, 12.0, vWPos.y)) * (1.0 - rockM);
+        float rockM = smoothstep(0.32, 0.7, slope);
+        float snowM = smoothstep(210.0, 270.0, vWPos.y) * (1.0 - smoothstep(0.5, 0.85, slope));
+        float grassM = smoothstep(4.0, 16.0, vWPos.y) * (1.0 - smoothstep(40.0, 95.0, vWPos.y)) * (1.0 - rockM);
+        float sandM = (1.0 - smoothstep(0.3, 7.0, vWPos.y)) * (1.0 - rockM);
         vec3 alb = diffuseColor.rgb;
-        alb = mix(alb, vec3(0.42, 0.39, 0.36), rockM);
-        alb *= mix(1.0, 0.72 + 0.28 * sin(vWPos.y * 0.42 + fbm(vWPos.xz * 0.08) * 6.0), rockM);
-        alb = mix(alb, vec3(0.62, 0.55, 0.40), sandM);
+        alb = mix(alb, vec3(0.40, 0.37, 0.34), rockM * 0.85);
+        alb = mix(alb, vec3(0.36, 0.5, 0.3), grassM * 0.65);
+        alb = mix(alb, vec3(0.68, 0.6, 0.44), sandM * 0.5);
         alb = mix(alb, vec3(0.93, 0.95, 0.97), snowM);
-        alb *= 0.78 + 0.28 * fbm(vWPos.xz * 1.6);
+        float grit = texture2D(uDetail, vWPos.xz * 0.02).r;
+        alb *= 0.95 + 0.07 * grit;
         diffuseColor.rgb = alb;
-        float b = tri(vWPos);
-        vec3 nW = normalize(vWNorm + vec3(dFdx(b), 0.0, dFdy(b)) * (7.0 + rockM * 16.0));
+        float b = texture2D(uDetail, vWPos.xz * 0.035).r;
+        vec3 nW = normalize(vWNorm + vec3(dFdx(b), 0.0, dFdy(b)) * 0.65);
         normal = normalize(mat3(viewMatrix) * nW);`,
       );
   };
@@ -1546,6 +1530,7 @@ export function mountStratos(root: HTMLElement) {
     strip(jetG.scene);
     jetG.scene.rotation.y = Math.PI;
     jetG.scene.scale.setScalar(1.25);
+    const metal = brushedMetal(renderer);
     jetG.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -1565,15 +1550,17 @@ export function mountStratos(root: HTMLElement) {
         });
       } else if (!mesh.name.startsWith("Nav")) {
         mesh.material = new THREE.MeshPhysicalMaterial({
-          color: src?.color?.clone?.() ?? new THREE.Color("#c5ced6"),
-          metalness: mesh.name.startsWith("Nozzle") ? 0.7 : 0.94,
-          roughness: mesh.name.startsWith("Nozzle") ? 0.46 : 0.2,
-          clearcoat: mesh.name.startsWith("Nozzle") ? 0.05 : 0.72,
-          clearcoatRoughness: 0.16,
-          envMapIntensity: 1.2,
+          color: mesh.name.startsWith("Nozzle") ? new THREE.Color("#3a4248") : new THREE.Color("#d5dde4"),
+          map: metal.color,
+          roughnessMap: metal.rough,
+          metalness: mesh.name.startsWith("Nozzle") ? 0.7 : 0.92,
+          roughness: mesh.name.startsWith("Nozzle") ? 0.45 : 0.34,
+          clearcoat: mesh.name.startsWith("Nozzle") ? 0.05 : 0.55,
+          clearcoatRoughness: 0.22,
+          envMapIntensity: 1.1,
           side: THREE.DoubleSide,
         });
-      } else {
+      } else if (src) {
         src.side = THREE.DoubleSide;
       }
     });
@@ -1667,7 +1654,8 @@ export function mountStratos(root: HTMLElement) {
         m4.multiplyMatrices(spots[i], mesh.matrixWorld);
         inst.setMatrixAt(i, m4);
       }
-      trees.add(inst);
+        inst.instanceMatrix.needsUpdate = true;
+        trees.add(inst);
       treeInst.push(inst);
     }
   }
@@ -1684,25 +1672,30 @@ export function mountStratos(root: HTMLElement) {
       roughness: 0.32,
       metalness: 0.58,
     });
-    glass.repeat.set(2.5, 8);
-    glow.repeat.set(2.5, 8);
+    glass.repeat.set(8, 22);
+    glow.repeat.set(8, 22);
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    for (const tex of [glass, glow]) {
+      tex.generateMipmaps = true;
+      tex.anisotropy = maxAniso;
+    }
     const dummy = new THREE.Object3D();
-    const cells: { x: number; z: number; kit: number; scale: number; rot: number }[] = [];
-    for (let gx = -7; gx <= 7; gx++) {
-      for (let gz = 0; gz <= 8; gz++) {
-        const x = 280 + gx * 36 + (hash(gx + 8, gz + 2) - 0.5) * 10;
-        const z = 100 + gz * 34 + (hash(gx + 1, gz + 5) - 0.5) * 8;
-        if (Math.abs(z - 268) < 40 && x > 40 && x < 520) continue;
-        if (Math.abs(x - 280) < 18 && z > 214 && z < 322) continue;
-        const h = heightAt(x, z);
-        if (h > 10) continue;
-        const ahead = z < 250 ? 1.2 : 0.78;
+    const cells: { x: number; z: number; kit: number; scale: number; rot: number; y: number }[] = [];
+    for (let gx = -6; gx <= 6; gx++) {
+      for (let gz = 0; gz <= 9; gz++) {
+        const x = 280 + gx * 32 + (hash(gx + 8, gz + 2) - 0.5) * 6;
+        const z = 140 + gz * 28 + (hash(gx + 1, gz + 5) - 0.5) * 4;
+        const y = Math.min(heightAt(x, z), 4);
+        if (Math.abs(z - 268) < 36 && x > 40 && x < 520) continue;
+        if (Math.abs(x - 280) < 16 && z > 220 && z < 320) continue;
+        const ahead = z > 300 ? 0.7 : 1.15;
         cells.push({
           x,
           z,
-          kit: Math.floor(hash(gx + 3, gz + 9) * kits.length),
-          scale: (0.72 + hash(gx, gz) * 0.7) * ahead,
-          rot: hash(gx + 4, gz) * Math.PI * 2,
+          kit: Math.floor(hash(gx + 3, gz + 9) * kits.length) % kits.length,
+          scale: (1.35 + hash(gx, gz) * 1.1) * ahead,
+          rot: hash(gx + 4, gz) * 0.4,
+          y,
         });
       }
     }
@@ -1716,7 +1709,7 @@ export function mountStratos(root: HTMLElement) {
       const spots: THREE.Matrix4[] = [];
       for (const cell of cells) {
         if (cell.kit !== kitIndex) continue;
-        dummy.position.set(cell.x, heightAt(cell.x, cell.z), cell.z);
+        dummy.position.set(cell.x, cell.y, cell.z);
         dummy.rotation.y = cell.rot;
         dummy.scale.setScalar(kit.scale * cell.scale);
         dummy.updateMatrix();
@@ -1732,6 +1725,7 @@ export function mountStratos(root: HTMLElement) {
           inst.setMatrixAt(i, m4);
         }
         buildings.add(inst);
+        inst.instanceMatrix.needsUpdate = true;
       }
     });
   }
@@ -1750,6 +1744,103 @@ export function mountStratos(root: HTMLElement) {
     renderer.dispose();
     reflTarget.dispose();
   };
+}
+
+function makeTerrainDetail(renderer: THREE.WebGLRenderer) {
+  const size = 256;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const g = c.getContext("2d");
+  const img = g?.createImageData(size, size);
+  const hv = (ix: number, iz: number) => {
+    let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const vn = (x: number, z: number) => {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const fx = x - ix;
+    const fz = z - iz;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uz = fz * fz * (3 - 2 * fz);
+    const a = hv(ix, iz);
+    const b = hv(ix + 1, iz);
+    const c0 = hv(ix, iz + 1);
+    const d = hv(ix + 1, iz + 1);
+    return a + (b - a) * ux + (c0 - a) * uz + (a - b - c0 + d) * ux * uz;
+  };
+  if (g && img) {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        let n = 0;
+        let a = 0.55;
+        let f = 1.5;
+        for (let o = 0; o < 4; o++) {
+          n += a * vn((x / size) * f, (y / size) * f);
+          a *= 0.5;
+          f *= 2;
+        }
+        const v = Math.floor(118 + n * 28);
+        const i = (y * size + x) * 4;
+        img.data[i] = v;
+        img.data[i + 1] = v;
+        img.data[i + 2] = v;
+        img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function brushedMetal(renderer: THREE.WebGLRenderer) {
+  const paint = (lines: boolean) => {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const g = c.getContext("2d");
+    if (!g) return new THREE.CanvasTexture(c);
+    g.fillStyle = lines ? "#8a9096" : "#f2f4f6";
+    g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y++) {
+      const v = 210 + ((y * 17) % 28);
+      g.strokeStyle = `rgba(${v},${v},${v + 4},0.35)`;
+      g.beginPath();
+      g.moveTo(0, y + 0.5);
+      g.lineTo(256, y + 0.5);
+      g.stroke();
+    }
+    g.strokeStyle = lines ? "#2a3036" : "#9aa3ab";
+    g.lineWidth = 2;
+    for (const y of [0, 64, 128, 192]) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(256, y);
+      g.stroke();
+    }
+    for (const x of [0, 80, 160]) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, 256);
+      g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 2);
+    tex.generateMipmaps = true;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+  return { color: paint(false), rough: paint(true) };
 }
 
 function windowGrid(lit: boolean) {
