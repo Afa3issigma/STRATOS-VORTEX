@@ -1,0 +1,316 @@
+@import "tailwindcss";
+@import "@fontsource/sora/400.css";
+@import "@fontsource/sora/600.css";
+@import "@fontsource/barlow-condensed/500.css";
+@import "@fontsource/barlow-condensed/700.css";
+
+@theme {
+  --color-bg: #071018;
+  --color-fg: #e7eef4;
+  --color-muted: #8ea0b3;
+  --color-primary: #e4a15a;
+  --color-accent: #3ddcff;
+  --font-sans: "Sora", sans-serif;
+  --font-display: "Barlow Condensed", sans-serif;
+  --radius: 0.75rem;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+}
+
+.stratos-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  touch-action: none;
+  user-select: none;
+}
+
+.stratos-root canvas.view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.boot {
+  margin: 0;
+  padding: 1.5rem;
+  font-family: var(--font-display);
+  letter-spacing: 0.18em;
+  font-size: 1.5rem;
+}
+
+.menu,
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 1.25rem 1.25rem 1.5rem;
+  background:
+    linear-gradient(180deg, transparent 20%, color-mix(in srgb, var(--color-bg) 88%, transparent) 70%);
+  pointer-events: auto;
+}
+
+.menu h1,
+.brand-mark {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 4.5rem;
+  line-height: 0.85;
+  letter-spacing: 0.04em;
+}
+
+.menu .sub {
+  margin: 0;
+  color: var(--color-primary);
+  font-family: var(--font-display);
+  letter-spacing: 0.42em;
+  font-size: 1.25rem;
+}
+
+.menu .lede {
+  max-width: 36rem;
+  margin: 0;
+  color: var(--color-muted);
+  line-height: 1.5;
+  font-size: 0.95rem;
+}
+
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.modes button,
+.drawer button,
+.touch button,
+.icon-btn {
+  pointer-events: auto;
+  border: 1px solid color-mix(in srgb, var(--color-muted) 45%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+  color: var(--color-fg);
+  border-radius: var(--radius);
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.modes button.primary {
+  background: var(--color-primary);
+  color: var(--color-bg);
+  border-color: var(--color-primary);
+}
+
+.modes button:hover,
+.drawer button:hover,
+.icon-btn:hover {
+  border-color: var(--color-accent);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.row label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  pointer-events: auto;
+}
+
+.keys {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  max-width: 40rem;
+}
+
+.hud .cluster {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--color-bg) 80%, transparent);
+}
+
+.hud .tl { top: 1rem; left: 1rem; }
+.hud .tr { top: 1rem; right: 1rem; text-align: right; }
+.hud .bl {
+  left: 1rem;
+  bottom: 1rem;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 1rem;
+}
+.hud .br { right: 1rem; bottom: 1rem; align-items: flex-end; }
+
+.k {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.v {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+.v em {
+  font-style: normal;
+  color: var(--color-accent);
+  font-size: 1rem;
+  margin-left: 0.25rem;
+}
+
+.banner {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  letter-spacing: 0.28em;
+  font-size: 1.6rem;
+  color: var(--color-primary);
+  opacity: 0;
+}
+
+.banner.show { opacity: 1; }
+
+.ab {
+  width: 7rem;
+  height: 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.ab i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: var(--color-accent);
+}
+
+.radar {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+}
+
+.icon-btn.static {
+  position: static;
+  transform: none;
+}
+
+.drawer {
+  position: absolute;
+  top: 4.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(22rem, calc(100% - 2rem));
+  display: none;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--color-muted) 40%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  pointer-events: auto;
+}
+.drawer.open { display: flex; }
+.drawer button.on {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.fps {
+  width: 100%;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.touch {
+  display: none;
+  position: absolute;
+  inset: auto 0 5.5rem 0;
+  justify-content: space-between;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+.stick {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-muted) 50%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 45%, transparent);
+  pointer-events: auto;
+  position: relative;
+}
+.stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: -1.25rem 0 0 -1.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-fg) 80%, transparent);
+}
+.touch .pad {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.hidden { display: none !important; }
+
+@media (max-width: 800px), (pointer: coarse) {
+  .menu h1 { font-size: 3.2rem; }
+  .keys { display: none; }
+  .touch { display: flex; }
+  .hud .bl { bottom: 8.5rem; }
+  .radar { width: 5.5rem; height: 5.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner { transition: none; }
+}
