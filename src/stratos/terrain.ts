@@ -90,18 +90,26 @@ export function elevation(x: number, z: number) {
   // Two broken mountain chains frame a sheltered basin and an outlet to sea.
   const radius = Math.hypot((u - 220) / 920, (v - 180) / 800);
   const rim = Math.exp(-((radius - 1.23) ** 2) * 5.5);
-  const inlet = smooth((v - 350) / 650) * (1 - smooth(Math.abs(u - 240) / 460));
-  const land = shelf * 0.84 + rim * 0.54 - inlet * 0.65 - 0.5;
+  const inlet = smooth((v - 350) / 650) * (1 - smooth((v - 1450) / 800)) * (1 - smooth(Math.abs(u - 240) / 460));
+  // Break up open ocean with smaller headlands between the main ridges.
+  const headlands = vnoise(u / 355 + 17, v / 355 - 6);
+  const land = shelf * 0.62 + headlands * 0.38 + rim * 0.33 - inlet * 0.51 - 0.365;
   const coast = smooth((radius - 0.38) / 0.56);
   const mountain = 36 + 435 * relief + 95 * shelf;
-  const islands = 54 * vnoise(u / 255 + 9, v / 230) + 12 * detail - 37;
+  // Low rolling foothills around the city leave room for the gate course.
+  const islands = 70 * vnoise(u / 255 + 9, v / 230) + 20 * detail - 17;
   const basin = islands * (1 - coast) + (land * 105 + smooth(land / 0.52) * mountain + detail * 22) * coast;
   // Flat quays flank the channel. Blend into irregular beaches beyond the docks.
   const dx = Math.abs(x - 320);
   const dz = Math.abs(z - 268);
   const harbor = (1 - smooth((dx - 193) / 83)) * (1 - smooth((dz - 170) / 77));
   const quay = -12 + 16 * smooth((dz - 24) / 16);
-  return basin + (quay - basin) * harbor;
+  // Extend the shipping channel into a winding estuary on both sides.
+  const beyond = Math.max(0, dx - 193);
+  const river = Math.abs(z - 268 - 54 * Math.sin(beyond / 115) * smooth(beyond / 130));
+  const channel = (1 - smooth((river - 36) / 62)) * (1 - smooth((beyond - 275) / 220));
+  const banks = basin - Math.max(0, basin + 11) * channel;
+  return banks + (quay - banks) * harbor;
 }
 
 export function getTerrainHeight(x: number, z: number) {

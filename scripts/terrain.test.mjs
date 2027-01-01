@@ -26,3 +26,19 @@ test("adjacent tiles agree at the edges and collision stops at sea level", () =>
     }
   }
 });
+
+test("the launch area and wider world both have more land than water", () => {
+  for (const radius of [500, 2000, 20000]) {
+    let land = 0;
+    let hills = 0;
+    for (let i = -50; i < 50; i++) {
+      for (let j = -50; j < 50; j++) {
+        const h = elevation(280 + i * radius / 50, 430 + j * radius / 50);
+        if (h > 0) land++;
+        if (h > 15) hills++;
+      }
+    }
+    assert.ok(land > 5500 && land < 9000, `land coverage at radius ${radius}`);
+    assert.ok(hills > 2000, `elevated terrain at radius ${radius}`);
+  }
+});
