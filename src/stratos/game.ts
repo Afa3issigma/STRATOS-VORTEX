@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { buildCity } from "./city";
 import { ChunkWorld } from "./chunks";
 import { Grade } from "./grade";
 import { biomeAt, cloudDensity, getTerrainHeight as heightAt, hash, slopeAt } from "./terrain";
@@ -425,7 +426,7 @@ export function mountStratos(root: HTMLElement) {
   scene.add(chunks.group);
   chunks.update(280, 360);
   for (let i = 0; i < 30; i++) chunks.update(280, 360);
-  const grade = new Grade(renderer);
+  const grade = new Grade();
 
   const cloudTex = (() => {
     const c = document.createElement("canvas");
@@ -1275,7 +1276,7 @@ export function mountStratos(root: HTMLElement) {
       e.sprite.visible = e.life > 0;
     }
 
-    const follow = 8.2 + Math.min(state.speed, 260) * 0.008;
+    const follow = 6.6 + Math.min(state.speed, 260) * 0.006;
     if (state.camMode === 1) {
       desired.copy(state.pos).addScaledVector(forward, 2.4).addScaledVector(upV, 0.85);
       camera.position.lerp(desired, 1 - Math.exp(-10 * dt));
@@ -1287,7 +1288,7 @@ export function mountStratos(root: HTMLElement) {
       camera.up.set(0, 1, 0);
       camera.lookAt(state.pos);
     } else {
-      desired.copy(state.pos).addScaledVector(new THREE.Vector3(0, 1, 0), 4.6).addScaledVector(forward, -follow);
+      desired.copy(state.pos).addScaledVector(new THREE.Vector3(0, 1, 0), 3.2).addScaledVector(forward, -follow);
       camera.position.lerp(desired, 1 - Math.exp(-3.4 * dt));
       camUp.set(0, 1, 0).lerp(upV, 0.22).normalize();
       camera.up.copy(camUp);
@@ -1538,11 +1539,8 @@ export function mountStratos(root: HTMLElement) {
     });
 
     scatterPine(pineG.scene);
-    scatterBuildings([
-      { gltf: towerG.scene, scale: 1 },
-      { gltf: slabG.scene, scale: 1 },
-      { gltf: spireG.scene, scale: 0.95 },
-    ]);
+    buildCity(buildings, renderer);
+    tagEmissive(buildings);
     strip(bridgeG.scene);
     bridgeG.scene.scale.setScalar(1);
     bridgeG.scene.position.set(280, 0, 268);
@@ -1598,76 +1596,6 @@ export function mountStratos(root: HTMLElement) {
         trees.add(inst);
       treeInst.push(inst);
     }
-  }
-
-  function scatterBuildings(kits: { gltf: THREE.Object3D; scale: number }[]) {
-    const glass = windowGrid(false);
-    const glow = windowGrid(true);
-    const facade = new THREE.MeshStandardMaterial({
-      map: glass,
-      emissiveMap: glow,
-      emissive: new THREE.Color("#ffb15a"),
-      emissiveIntensity: 1.6,
-      color: new THREE.Color("#b7c4d0"),
-      roughness: 0.32,
-      metalness: 0.58,
-    });
-    glass.repeat.set(8, 22);
-    glow.repeat.set(8, 22);
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    for (const tex of [glass, glow]) {
-      tex.generateMipmaps = true;
-      tex.anisotropy = maxAniso;
-    }
-    const dummy = new THREE.Object3D();
-    const cells: { x: number; z: number; kit: number; scale: number; rot: number; y: number }[] = [];
-    for (let gx = -6; gx <= 6; gx++) {
-      for (let gz = 0; gz <= 9; gz++) {
-        const x = 280 + gx * 32 + (hash(gx + 8, gz + 2) - 0.5) * 6;
-        const z = 140 + gz * 28 + (hash(gx + 1, gz + 5) - 0.5) * 4;
-        const y = Math.min(heightAt(x, z), 4);
-        if (Math.abs(z - 268) < 36 && x > 40 && x < 520) continue;
-        if (Math.abs(x - 280) < 16 && z > 220 && z < 320) continue;
-        const ahead = z > 300 ? 0.7 : 1.15;
-        cells.push({
-          x,
-          z,
-          kit: Math.floor(hash(gx + 3, gz + 9) * kits.length) % kits.length,
-          scale: (1.35 + hash(gx, gz) * 1.1) * ahead,
-          rot: hash(gx + 4, gz) * 0.4,
-          y,
-        });
-      }
-    }
-    kits.forEach((kit, kitIndex) => {
-      kit.gltf.updateMatrixWorld(true);
-      const meshes: THREE.Mesh[] = [];
-      kit.gltf.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh) meshes.push(m);
-      });
-      const spots: THREE.Matrix4[] = [];
-      for (const cell of cells) {
-        if (cell.kit !== kitIndex) continue;
-        dummy.position.set(cell.x, cell.y, cell.z);
-        dummy.rotation.y = cell.rot;
-        dummy.scale.setScalar(kit.scale * cell.scale);
-        dummy.updateMatrix();
-        spots.push(dummy.matrix.clone());
-      }
-      for (const mesh of meshes) {
-        if (!spots.length) continue;
-        const mat = mesh.name === "Beacon" ? mesh.material : facade;
-        if (mesh.name === "Beacon") tagEmissive(mesh);
-        const inst = new THREE.InstancedMesh(mesh.geometry, mat, spots.length);
-        for (let i = 0; i < spots.length; i++) {
-          m4.multiplyMatrices(spots[i], mesh.matrixWorld);
-          inst.setMatrixAt(i, m4);
-        }
-        buildings.add(inst);
-        inst.instanceMatrix.needsUpdate = true;
-      }
-    });
   }
 
   requestAnimationFrame(frame);

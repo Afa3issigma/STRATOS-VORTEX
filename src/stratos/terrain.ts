@@ -92,13 +92,10 @@ function legacyHeight(x: number, z: number) {
   let h = (n * 1.45 - 0.06) * mask * 290;
   const gorge = Math.abs(vnoise(x * 0.0024 + 19, z * 0.0024) * 2 - 1);
   if (gorge < 0.07 && h > 24) h *= 0.15 + (gorge / 0.07) * 0.85;
-  const dx = (x - 280) / 250;
-  const dz = (z - 210) / 200;
-  const city = Math.exp(-(dx * dx + dz * dz));
-  if (city > 0.28) {
-    const blend = smooth((city - 0.28) / 0.45);
-    h = h * (1 - blend) + 3.1 * blend;
-  }
+  const shore = (x0: number, x1: number, z0: number, z1: number) =>
+    smooth((x - x0) / 36) * (1 - smooth((x - x1) / 36)) * smooth((z - z0) / 28) * (1 - smooth((z - z1) / 28));
+  const pad = Math.max(shore(120, 500, 310, 410), shore(120, 500, 90, 220));
+  if (pad > 0.02) h = h * (1 - pad) + 4 * pad;
   const across = Math.exp(-((z - 268) ** 2) / (32 * 32));
   const along = smooth((x - 20) / 30) * (1 - smooth((x - 540) / 50));
   h *= 1 - across * along * 0.985;
