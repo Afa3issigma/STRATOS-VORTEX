@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { biomeAt, getTerrainHeight, hash } from "./terrain";
 
 const SIZE = 640;
-const SEGS = 48;
+const SEGS = 64;
 const RADIUS = 3;
 
 const TINT: Record<string, string> = {
@@ -34,20 +34,29 @@ function terrainMaterial(detail: THREE.Texture) {
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-        float rock = smoothstep(0.34, 0.72, slope);
-        float snow = smoothstep(210.0, 270.0, vWPos.y) * (1.0 - smoothstep(0.5, 0.85, slope));
-        float sand = (1.0 - smoothstep(0.4, 8.0, vWPos.y)) * (1.0 - rock);
-        vec3 alb = diffuseColor.rgb;
-        alb = mix(alb, vec3(0.38, 0.35, 0.32), rock);
-        alb = mix(alb, vec3(0.72, 0.64, 0.48), sand * 0.65);
-        alb = mix(alb, vec3(0.93, 0.95, 0.97), snow);
-        float grit = texture2D(uDetail, vWPos.xz * 0.018).r;
-        alb *= 0.96 + 0.06 * grit;
+        float macro = texture2D(uDetail, vWPos.xz * 0.004).r;
+        vec3 grass = mix(vec3(0.18, 0.32, 0.16), vec3(0.34, 0.42, 0.18), macro);
+        vec3 rock = vec3(0.18, 0.16, 0.15);
+        vec3 scree = vec3(0.28, 0.24, 0.20);
+        vec3 snowC = vec3(0.75, 0.78, 0.80);
+        float steep = smoothstep(0.1, 0.38, slope);
+        float snowM = smoothstep(340.0, 420.0, vWPos.y) * (1.0 - steep);
+        float rockM = (1.0 - snowM) * smoothstep(22.0, 48.0, vWPos.y);
+        float sandM = (1.0 - smoothstep(1.0, 7.0, vWPos.y)) * (1.0 - rockM);
+        vec3 alb = mix(grass, diffuseColor.rgb, 0.28);
+        alb = mix(alb, scree, smoothstep(0.12, 0.28, slope) * (1.0 - snowM));
+        alb = mix(alb, rock, rockM);
+        alb = mix(alb, vec3(0.62, 0.56, 0.42), sandM);
+        alb = mix(alb, snowC, snowM);
+        float grit = texture2D(uDetail, vWPos.xz * 0.012).r;
+        alb *= 0.94 + 0.08 * grit;
         diffuseColor.rgb = alb;
-        float b = texture2D(uDetail, vWPos.xz * 0.03).r;
-        vec3 nW = normalize(vWNorm + vec3(dFdx(b), 0.0, dFdy(b)) * 0.4);
+        float b = texture2D(uDetail, vWPos.xz * 0.02).r;
+        vec3 nW = normalize(vWNorm + vec3(dFdx(b), 0.0, dFdy(b)) * (0.22 + rockM * 0.25));
         normal = normalize(mat3(viewMatrix) * nW);
-        roughnessFactor = mix(mix(0.9, 0.58, snow), 0.35, sand);`,
+        roughnessFactor = mix(0.92, 0.72, rockM);
+        roughnessFactor = mix(roughnessFactor, 0.55, snowM);
+        roughnessFactor = mix(roughnessFactor, 0.4, sandM);`,
       );
   };
   return mat;
@@ -121,8 +130,6 @@ export class ChunkWorld {
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
     const col = new THREE.Color();
-    const rock = new THREE.Color("#6a635c");
-    const snow = new THREE.Color("#e7eef4");
     const sand = new THREE.Color("#c2b48c");
     const spots: { x: number; y: number; z: number; s: number; r: number }[] = [];
     for (let j = 0; j < n; j++) {
@@ -137,9 +144,7 @@ export class ChunkWorld {
         const slope = Math.hypot(heights[j * n + ir] - heights[j * n + il], heights[ju * n + i] - heights[jd * n + i]) / (2 * step);
         const biome = biomeAt(cx * SIZE + i * step, cz * SIZE + j * step);
         col.set(TINT[biome] ?? TINT["Alpine Fjords"]);
-        if (slope > 0.45) col.lerp(rock, 0.7);
-        if (h < 6) col.lerp(sand, 0.5);
-        if (h > 210) col.lerp(snow, Math.min(1, (h - 210) / 50));
+        if (h < 5) col.lerp(sand, 0.4);
         colors[idx * 3] = col.r;
         colors[idx * 3 + 1] = col.g;
         colors[idx * 3 + 2] = col.b;

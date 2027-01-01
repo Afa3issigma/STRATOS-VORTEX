@@ -363,10 +363,11 @@ export function mountStratos(root: HTMLElement) {
         col += sunColor * spec * 0.9;
         float isle = length(vWorld.xz) / 1650.0;
         float ring = smoothstep(0.06, 0.0, abs(isle - 0.72));
-        float bay = smoothstep(22.0, 2.0, abs(vWorld.z - 268.0));
-        bay *= smoothstep(30.0, 140.0, vWorld.x) * smoothstep(560.0, 430.0, vWorld.x);
-        float foam = max(ring, bay) * 0.55;
-        col = mix(col, vec3(0.86, 0.92, 0.94), foam * 0.62);
+        float bay = smoothstep(28.0, 0.0, abs(vWorld.z - 268.0));
+        bay *= smoothstep(20.0, 80.0, vWorld.x) * smoothstep(560.0, 460.0, vWorld.x);
+        col = mix(col, shallow, bay * 0.45);
+        float foam = max(ring * 0.35, bay * smoothstep(6.0, 0.5, abs(vWorld.z - 268.0)) * 0.8);
+        col = mix(col, vec3(0.78, 0.88, 0.9), foam * 0.45);
         vec2 uv = gl_FragCoord.xy / res;
         vec3 mirror = texture2D(refl, vec2(uv.x, 1.0 - uv.y)).rgb;
         mirror = mix(deep, mirror, 0.72);
@@ -1465,7 +1466,7 @@ export function mountStratos(root: HTMLElement) {
     ]);
     strip(jetG.scene);
     jetG.scene.rotation.y = Math.PI;
-    jetG.scene.scale.setScalar(1.25);
+    jetG.scene.scale.setScalar(1.55);
     const metal = brushedMetal(renderer);
     jetG.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;

@@ -83,9 +83,9 @@ export function biomeAt(x: number, z: number): Biome {
 function legacyHeight(x: number, z: number) {
   const warp = vnoise(x * 0.00032, z * 0.00032);
   const warp2 = vnoise(x * 0.00032 + 5.1, z * 0.00032 - 2.4);
-  const wx = x * 0.00125 + warp * 2.8;
-  const wz = z * 0.00125 + warp2 * 2.8;
-  let n = Math.pow(Math.max(0, ridged(wx, wz)), 1.55);
+  const wx = x * 0.0028 + warp * 1.4;
+  const wz = z * 0.0028 + warp2 * 1.4;
+  let n = Math.pow(Math.max(0, ridged(wx, wz)), 1.85);
   const r = Math.hypot(x, z) / 1690;
   let mask = smooth(1.04 - r);
   mask = Math.max(mask, Math.exp(-((x + 820) ** 2 + (z - 480) ** 2) / (300 * 300)) * 0.88);
