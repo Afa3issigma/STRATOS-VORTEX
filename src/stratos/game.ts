@@ -124,6 +124,7 @@ export function mountStratos(root: HTMLElement) {
     </div>
     <div class="menu" id="menu">
       <section class="brief">
+        <i class="corners" aria-hidden="true"></i>
         <p class="eyebrow">Coastal intercept</p>
         <h1>STRATOS</h1>
         <p class="sub">// VORTEX</p>
@@ -132,10 +133,10 @@ export function mountStratos(root: HTMLElement) {
           <select id="region"><option value="-1">Green Valley · Runway 36</option>${regions.map((r,i)=>`<option value="${i}">${r.name}</option>`).join("")}</select>
         </label>
         <div class="modes">
-          <button class="primary" id="go-valley" type="button">Fly region</button>
-          <button id="go-free" type="button">Harbor</button>
-          <button id="go-gates" type="button">Gate Run</button>
-          <button id="go-hunt" type="button">Intercept</button>
+          <button class="primary" id="go-valley" type="button"><span>Fly region</span><em>Selected departure</em></button>
+          <button id="go-free" type="button"><span>Harbor</span><em>City circuit</em></button>
+          <button id="go-gates" type="button"><span>Gate run</span><em>Timed course</em></button>
+          <button id="go-hunt" type="button"><span>Intercept</span><em>Drone hunt</em></button>
         </div>
         <div class="row">
           <label><input id="mouse" type="checkbox" /> Mouse steer</label>
@@ -158,25 +159,17 @@ export function mountStratos(root: HTMLElement) {
       </section>
     </div>
     <div class="hud hidden" id="hud">
-      <div class="topbar">
-        <div class="cluster scoreboard">
-          <span class="k" id="mode-label">Free Flight</span>
-          <div class="score-row">
-            <span class="score" id="score">0</span>
-            <span class="k" id="combo">combo 1</span>
-          </div>
+      <header class="skyhud">
+        <button class="ghost" id="gfx" type="button">Graphics</button>
+        <div class="compass">
+          <canvas id="hdg-tape" width="640" height="72"></canvas>
+          <b id="hdg">000</b>
         </div>
-        <div class="top-mid">
-          <button class="icon-btn" id="gfx" type="button">Graphics</button>
+        <div class="sky-meta">
+          <b id="tod">Golden Hour</b>
+          <b id="cam-label">Chase</b>
         </div>
-        <div class="status">
-          <div class="stat"><span>Time</span><b id="tod">Golden Hour</b></div>
-          <div class="stat"><span>State</span><b id="phase">AIR</b></div>
-          <div class="stat"><span>Gear</span><b id="gear">GEAR UP</b></div>
-          <div class="stat"><span>Camera</span><b id="cam-label">Chase</b></div>
-          <div class="stat"><span>Zone</span><b id="lock">No lock</b></div>
-        </div>
-      </div>
+      </header>
       <div class="drawer" id="drawer">
         <button type="button" data-k="refl">Reflections</button>
         <button type="button" data-k="clouds">Clouds</button>
@@ -189,17 +182,36 @@ export function mountStratos(root: HTMLElement) {
       <div id="course" hidden></div>
       <div class="banner" id="banner"></div>
       <div class="mist" id="mist"></div>
-      <div class="cluster bl">
-        <div><span class="k">Speed</span><div class="v" id="spd">0<em>kt</em></div></div>
-        <div><span class="k">Mach</span><div class="v" id="mach">0</div></div>
-        <div><span class="k">Alt</span><div class="v" id="alt">0<em>m</em></div></div>
-        <div><span class="k">G</span><div class="v" id="g">1</div></div>
-        <div><span class="k" id="power-label">Power</span><div class="ab"><i id="ab"></i></div></div>
-      </div>
-      <div class="cluster br">
-        <canvas class="radar" id="radar" width="160" height="160"></canvas>
-        <button class="icon-btn static" id="to-menu" type="button">Menu</button>
-      </div>
+      <aside class="rail left">
+        <span class="k">Speed</span>
+        <div class="read" id="spd">0<em>kt</em></div>
+        <span class="k">Mach <b id="mach">0.00</b></span>
+      </aside>
+      <aside class="rail right">
+        <span class="k">Altitude</span>
+        <div class="read" id="alt">0<em>m</em></div>
+        <span class="k">G <b id="g">1.0</b></span>
+      </aside>
+      <footer class="deck">
+        <div class="deck-main">
+          <span id="mode-label">Free Flight</span>
+          <span class="score" id="score">0</span>
+          <span id="combo">combo 1</span>
+        </div>
+        <div class="deck-power">
+          <span id="power-label">Throttle</span>
+          <div class="ab"><i id="ab"></i></div>
+        </div>
+        <div class="deck-flags">
+          <b id="phase">AIR</b>
+          <b id="gear">GEAR UP</b>
+          <b id="lock">No lock</b>
+        </div>
+        <div class="scope">
+          <canvas class="radar" id="radar" width="160" height="160"></canvas>
+          <button class="ghost" id="to-menu" type="button">Menu</button>
+        </div>
+      </footer>
       <div class="touch">
         <div class="stick" id="stick"><i id="knob"></i></div>
         <div class="pad">
@@ -1387,6 +1399,7 @@ export function mountStratos(root: HTMLElement) {
     set("#combo", `combo ${state.combo.toFixed(1)}`);
     const camNames = ["Chase", "Cockpit", "Profile"];
     set("#cam-label", camNames[state.camMode] ?? "Chase");
+    paintHeading(state.yaw);
     const ab = root.querySelector<HTMLElement>("#ab");
     if (ab) ab.style.transform = `scaleX(${free ? state.throttle : state.ab})`;
     banner.textContent = state.messageT > 0 ? state.message : "";
@@ -1408,6 +1421,42 @@ export function mountStratos(root: HTMLElement) {
     }
     drawRadar();
     if (state.score > best) saveBest();
+  }
+
+  const tape = root.querySelector<HTMLCanvasElement>("#hdg-tape")!;
+  const tctx = tape.getContext("2d")!;
+  const hdgEl = root.querySelector<HTMLElement>("#hdg")!;
+  function paintHeading(yaw: number) {
+    const hdg = THREE.MathUtils.euclideanModulo((-yaw * 180) / Math.PI, 360);
+    hdgEl.textContent = String(Math.round(hdg)).padStart(3, "0");
+    const w = tape.width;
+    tctx.clearRect(0, 0, w, tape.height);
+    const span = 80;
+    const px = w / span;
+    tctx.lineWidth = 2;
+    tctx.font = "600 22px 'Barlow Condensed', sans-serif";
+    tctx.textAlign = "center";
+    tctx.textBaseline = "top";
+    for (let d = Math.floor(hdg - span / 2); d <= hdg + span / 2; d += 1) {
+      const x = w / 2 + (d - hdg) * px;
+      const mark = ((d % 360) + 360) % 360;
+      const major = mark % 10 === 0;
+      tctx.strokeStyle = major ? "#ffc27a" : "rgba(255,194,122,0.45)";
+      tctx.beginPath();
+      tctx.moveTo(x, major ? 4 : 16);
+      tctx.lineTo(x, 30);
+      tctx.stroke();
+      if (mark % 30 === 0 && Math.abs(d - hdg) > 8) {
+        tctx.fillStyle = "#f4f7fb";
+        tctx.fillText(String(mark).padStart(3, "0"), x, 34);
+      }
+    }
+    tctx.fillStyle = "#3ddcff";
+    tctx.beginPath();
+    tctx.moveTo(w / 2, 0);
+    tctx.lineTo(w / 2 - 8, 14);
+    tctx.lineTo(w / 2 + 8, 14);
+    tctx.fill();
   }
 
   // Cache a north-up relief map and rotate it under the heading marker.

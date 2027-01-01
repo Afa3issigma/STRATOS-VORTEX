@@ -603,3 +603,218 @@
   .keys { display: none; }
   .brief { padding: 1rem; }
 }
+/* Flight instruments and briefing. Later rules win over the old glass cards. */
+.boot-card {
+  padding-left: 1.1rem;
+  border-left: 2px solid var(--color-primary);
+}
+
+.brief {
+  position: relative;
+  border-radius: 0;
+  border: 0;
+  background: linear-gradient(180deg, rgba(7, 16, 24, 0.88), rgba(7, 16, 24, 0.55));
+  box-shadow: none;
+}
+.corners {
+  position: absolute;
+  inset: 0.55rem;
+  pointer-events: none;
+  border: 1px solid rgba(228, 161, 90, 0.28);
+}
+.corners::before,
+.corners::after {
+  content: "";
+  position: absolute;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid #e4a15a;
+}
+.corners::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+.corners::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+
+.brief .modes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.brief .modes button,
+.brief .modes button.primary,
+.brief .modes button:last-child {
+  grid-column: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3.1rem;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(228, 161, 90, 0.35);
+  color: var(--color-fg);
+  text-align: left;
+}
+.brief .modes button span { letter-spacing: 0.12em; }
+.brief .modes button em {
+  font-style: normal;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-muted);
+}
+.brief .modes button.primary {
+  background: var(--color-primary);
+  color: #1c1208;
+  border-bottom: 0;
+  padding-inline: 0.85rem;
+}
+.brief .modes button.primary em { color: rgba(28, 18, 8, 0.72); }
+.brief .modes button:hover { border-color: var(--color-accent); }
+
+.hud .skyhud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) 7.5rem;
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem 0;
+  pointer-events: none;
+}
+.hud .ghost {
+  pointer-events: auto;
+  width: fit-content;
+  min-height: 0;
+  padding: 0.2rem 0;
+  border: 0;
+  border-bottom: 1px solid #e4a15a;
+  border-radius: 0;
+  background: transparent;
+  color: #f4f7fb;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000;
+}
+.hud .compass {
+  position: relative;
+  height: 4.2rem;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.hud .compass canvas { width: 100%; height: 3.1rem; display: block; }
+.hud .compass b {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  color: #3ddcff;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: 0.18em;
+  text-shadow: 0 1px 2px #000;
+}
+.hud .sky-meta {
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+  color: #ffc27a;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000;
+}
+.hud .rail {
+  position: absolute;
+  top: 34%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, 0.55);
+}
+.hud .rail.left { left: 1.15rem; padding-left: 0.7rem; border-left: 2px solid #e4a15a; }
+.hud .rail.right {
+  right: 1.15rem;
+  padding-right: 0.7rem;
+  border-right: 2px solid #3ddcff;
+  text-align: right;
+  align-items: flex-end;
+}
+.hud .read {
+  font-size: 2.7rem;
+  line-height: 0.9;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.hud .read em {
+  font-style: normal;
+  margin-left: 0.25rem;
+  color: #3ddcff;
+  font-size: 1rem;
+}
+.hud .rail b { color: #fff; font-weight: 600; }
+.hud .deck {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.1fr) minmax(8rem, 1fr) minmax(10rem, 1.2fr) auto;
+  align-items: center;
+  gap: 1rem;
+  min-height: 4.4rem;
+  padding: 0.45rem 1rem;
+  background: linear-gradient(180deg, rgba(7, 16, 24, 0.05), rgba(7, 16, 24, 0.9) 42%);
+  border-top: 1px solid #e4a15a;
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hud .deck-main { display: flex; align-items: baseline; gap: 0.7rem; }
+.hud .deck .score { font-size: 1.7rem; color: #ffc27a; line-height: 1; }
+.hud .deck-power { display: flex; flex-direction: column; gap: 0.28rem; font-size: 0.75rem; color: var(--color-muted); }
+.hud .deck .ab { width: 100%; height: 0.35rem; border-radius: 0; }
+.hud .deck-flags { display: flex; gap: 0.85rem; font-size: 0.85rem; }
+.hud .scope { display: flex; align-items: center; gap: 0.6rem; }
+.hud .radar {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 999px;
+  border: 1px solid #3ddcff;
+  background: rgba(7, 16, 24, 0.35);
+}
+.hud .drawer {
+  top: 2.4rem;
+  left: 1rem;
+  transform: none;
+  width: 13.5rem;
+  border-radius: 0;
+  border: 1px solid rgba(228, 161, 90, 0.5);
+  background: rgba(7, 16, 24, 0.94);
+}
+.hud .drawer button { border-radius: 0; }
+.hud .banner { top: 22%; text-shadow: 0 1px 2px #000; }
+.hud #course { top: 5.2rem; background: transparent; border-bottom: 1px solid #e4a15a; }
+
+@media (max-width: 800px), (pointer: coarse) {
+  .hud .rail { top: auto; bottom: 5.2rem; }
+  .hud .read { font-size: 1.8rem; }
+  .hud .deck { grid-template-columns: 1fr auto; }
+  .hud .deck-flags, .hud .sky-meta { display: none; }
+  .hud .compass { display: none; }
+  .touch { bottom: 4.6rem; }
+}
