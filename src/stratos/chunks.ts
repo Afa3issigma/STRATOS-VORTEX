@@ -1,5 +1,8 @@
 import * as THREE from "three";
-import { biomeAt, elevation, hash } from "./terrain";
+import { biomeAt, elevation, hash, vnoise } from "./terrain";
+
+import { district, roadDistance, nearHarbor, ROAD_X, ROAD_Z } from "./countryside";
+import { batch, cottage, distantPine, pineGeometry, type Site } from "./scenery";
 
 const SIZE = 640;
 const SEGS = 64;
@@ -25,10 +28,13 @@ function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; 
     shader.uniforms.uGrass = { value: surfaces.grass };
     shader.uniforms.uSnow = { value: surfaces.snow };
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nattribute vec3 parcel;\nvarying vec3 vParcel;",
+      )
       .replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * normal);",
+        "#include <begin_vertex>\nvParcel = parcel; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * normal);",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -36,6 +42,7 @@ function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; 
         `#include <common>
         varying vec3 vWPos;
         varying vec3 vWNorm;
+        varying vec3 vParcel;
         uniform sampler2D uRock;
         uniform sampler2D uGrass;
         uniform sampler2D uSnow;
@@ -69,6 +76,27 @@ function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; 
         alb = mix(alb, vec3(0.54,0.40,0.22) * (0.75 + rock), sandM);
         alb = mix(alb, texture2D(uSnow, uv / 91.0).rgb, snowM);
         alb *= mix(0.46, 1.0, smoothstep(0.0, 2.8, vWPos.y));
+        // Fields follow the same warped grid as village roads and tree lines.
+        vec2 block = vec2(${ROAD_X}.0, ${ROAD_Z}.0);
+        vec2 tile = vParcel.xy / block;
+        vec2 field = tile * vec2(3.0, 4.0);
+        float seed = fract(sin(dot(floor(field),vec2(81.7,139.4))) * 4587.2);
+        vec2 border = abs(fract(field + 0.5) - 0.5);
+        float hedges = 1.0 - smoothstep(0.004,0.028,min(border.x,border.y));
+        float rows = field.x * 112.0;
+        float furrows = 0.94 + 0.06 * sin(rows) * (1.0 - smoothstep(0.8,3.0,fwidth(rows)));
+        vec3 crop = mix(vec3(0.05,0.124,0.038),vec3(0.43,0.292,0.068),seed*seed);
+        crop *= furrows * (0.64 + grass.g * 1.7) * (1.0 - hedges * 0.58);
+        float inland = smoothstep(4.0,10.0,vWPos.y) * (1.0 - smoothstep(70.0,155.0,height));
+        float farms = inland * smoothstep(0.88,0.99,N.y) * smoothstep(0.37,0.62,vParcel.z);
+        alb = mix(alb,crop,farms * 0.91);
+        vec2 distRoad = abs(fract(tile + 0.5) - 0.5) * block;
+        float rd = min(distRoad.x,distRoad.y);
+        float aa = clamp(fwidth(rd),0.3,4.0);
+        float asphalt = 1.0 - smoothstep(3.2-aa,3.2+aa,rd);
+        float verge = 1.0 - smoothstep(4.6-aa,4.6+aa,rd);
+        vec3 road = mix(vec3(0.23,0.18,0.12),vec3(0.049,0.056,0.064),asphalt);
+        alb = mix(alb,road,verge * smoothstep(0.76,0.93,N.y) * inland);
         diffuseColor.rgb = alb * (0.88 + diffuseColor.rgb * 0.42);
         roughnessFactor = mix(0.94, 0.77, rockM);
         roughnessFactor = mix(roughnessFactor, 0.42, sandM);`,
@@ -84,17 +112,37 @@ export class ChunkWorld {
   private readonly chunks = new Map<string, THREE.Mesh>();
   private readonly queued = new Set<string>();
   private readonly order: string[] = [];
-  private pine: THREE.BufferGeometry | null = null;
-  private pineMat: THREE.Material | null = null;
+  private readonly lowPine = distantPine();
+  private pine = this.lowPine;
+  private readonly house = cottage();
+  private readonly paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly woods = new Map<THREE.Mesh, THREE.InstancedMesh>();
+  foliage = true;
 
   constructor(surfaces: { rock: THREE.Texture; grass: THREE.Texture; snow: THREE.Texture }) {
     this.material = terrainMaterial(surfaces);
     this.group.name = "chunks";
   }
 
-  setPine(geo: THREE.BufferGeometry, mat: THREE.Material) {
-    this.pine = geo;
-    this.pineMat = mat;
+  setPine(model: THREE.Object3D) {
+    this.pine = pineGeometry(model);
+  }
+
+  private release(mesh: THREE.Mesh) {
+    this.woods.delete(mesh);
+    for (const child of mesh.children) if (child instanceof THREE.InstancedMesh) child.dispose();
+    this.group.remove(mesh);
+    mesh.geometry.dispose();
+  }
+
+  dispose() {
+    for (const mesh of this.chunks.values()) this.release(mesh);
+    this.chunks.clear();
+    this.pine.dispose();
+    if (this.pine !== this.lowPine) this.lowPine.dispose();
+    this.house.dispose();
+    this.paint.dispose();
+    this.material.dispose();
   }
 
   update(x: number, z: number) {
@@ -122,9 +170,16 @@ export class ChunkWorld {
       built++;
     }
     for (const [key, mesh] of this.chunks) {
-      if (need.has(key)) continue;
-      this.group.remove(mesh);
-      mesh.geometry.dispose();
+      if (need.has(key)) {
+        const trees = this.woods.get(mesh);
+        if (trees) {
+          const distance = Math.hypot(x - mesh.position.x, z - mesh.position.z);
+          trees.visible = this.foliage && distance < 1800;
+          trees.geometry = distance < 815 ? this.pine : this.lowPine;
+        }
+        continue;
+      }
+      this.release(mesh);
       this.chunks.delete(key);
     }
     this.count = this.chunks.size;
@@ -146,7 +201,10 @@ export class ChunkWorld {
     const colors = new Float32Array(pos.count * 3);
     const col = new THREE.Color();
     const sand = new THREE.Color("#c2b48c");
-    const spots: { x: number; y: number; z: number; s: number; r: number }[] = [];
+    const spots: Site[] = [];
+    const homes: Site[] = [];
+    const parcel = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    geo.setAttribute("parcel", parcel);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const idx = j * n + i;
@@ -156,29 +214,56 @@ export class ChunkWorld {
         const ir = Math.min(n - 1, i + 1);
         const jd = Math.max(0, j - 1);
         const ju = Math.min(n - 1, j + 1);
-        const slope = Math.hypot(heights[j * n + ir] - heights[j * n + il], heights[ju * n + i] - heights[jd * n + i]) / (2 * step);
+        const slope =
+          Math.hypot(heights[j * n + ir] - heights[j * n + il], heights[ju * n + i] - heights[jd * n + i]) / (2 * step);
         const biome = biomeAt(cx * SIZE + i * step, cz * SIZE + j * step);
         col.set(TINT[biome] ?? TINT["Alpine Fjords"]);
         if (h < 5) col.lerp(sand, 0.4);
         colors[idx * 3] = col.r;
         colors[idx * 3 + 1] = col.g;
         colors[idx * 3 + 2] = col.b;
+        const x = cx * SIZE + i * step;
+        const z = cz * SIZE + j * step;
+        const { u, v } = district(x, z);
+        const farmland = vnoise(x / 280 + 19, z / 280 - 3);
+        parcel.setXYZ(idx, u, v, farmland);
+        if (i === SEGS || j === SEGS || h < 8 || h > 205 || slope > 0.59 || nearHarbor(x, z)) continue;
+        const distance = roadDistance(u, v);
+        const a = hash(x, z);
+        const b = hash(z + 7, x - 33);
         if (
-          spots.length < 28 &&
-          this.pine &&
-          h > 8 &&
-          h < 140 &&
-          slope < 0.4 &&
-          hash(i + cx * 3, j + cz * 5) > 0.9 &&
+          distance >= 11 &&
+          distance < 23 &&
+          slope < 0.18 &&
+          h < 95 &&
+          farmland > 0.51 &&
+          i % 2 === 0 &&
+          j % 2 === 0 &&
+          a > 0.21
+        ) {
+          const next = district(x + 1, z);
+          homes.push({
+            x: x - cx * SIZE - SIZE / 2,
+            y: h,
+            z: z - cz * SIZE - SIZE / 2,
+            scale: 0.8 + b * 0.36,
+            yaw: Math.atan2(next.v - v, next.u - u),
+            shade: 0.42 + a * 0.78,
+          });
+        } else if (
+          distance > 10 &&
           biome !== "Salt Flats" &&
-          biome !== "Coastal Megacity"
+          biome !== "Coastal Megacity" &&
+          (farmland < 0.49 || slope > 0.24 || h > 115) &&
+          a < 0.47 * Math.max(0, vnoise(x / 98, z / 98) - 0.27)
         ) {
           spots.push({
-            x: (i / SEGS - 0.5) * SIZE,
-            y: h,
-            z: (j / SEGS - 0.5) * SIZE,
-            s: 1.3 + hash(i, j) * 1.4,
-            r: hash(j, i) * Math.PI * 2,
+            x: x - cx * SIZE - SIZE / 2 + (b - 0.5) * 5,
+            y: h - 0.75,
+            z: z - cz * SIZE - SIZE / 2 + (hash(x + 1, z) - 0.5) * 5,
+            scale: 1.45 + hash(x - 4, z) * 2.1,
+            yaw: b * 6.28,
+            shade: 0.57 + b * 0.59,
           });
         }
       }
@@ -193,27 +278,25 @@ export class ChunkWorld {
         if (i && j && i < SEGS && j < SEGS) continue;
         const x = cx * SIZE + i * step;
         const z = cz * SIZE + j * step;
-        normal.set(elevation(x-step,z) - elevation(x+step,z), 2*step,
-          elevation(x,z-step) - elevation(x,z+step)).normalize();
-        normals.setXYZ(j*n+i, normal.x, normal.y, normal.z);
+        normal
+          .set(
+            elevation(x - step, z) - elevation(x + step, z),
+            2 * step,
+            elevation(x, z - step) - elevation(x, z + step),
+          )
+          .normalize();
+        normals.setXYZ(j * n + i, normal.x, normal.y, normal.z);
       }
     }
     const mesh = new THREE.Mesh(geo, this.material);
     mesh.position.set((cx + 0.5) * SIZE, 0, (cz + 0.5) * SIZE);
     mesh.receiveShadow = true;
-    if (this.pine && this.pineMat && spots.length) {
-      const inst = new THREE.InstancedMesh(this.pine, this.pineMat, spots.length);
-      const dummy = new THREE.Object3D();
-      for (let i = 0; i < spots.length; i++) {
-        dummy.position.set(spots[i].x, spots[i].y, spots[i].z);
-        dummy.rotation.y = spots[i].r;
-        dummy.scale.setScalar(spots[i].s);
-        dummy.updateMatrix();
-        inst.setMatrixAt(i, dummy.matrix);
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      mesh.add(inst);
+    if (spots.length) {
+      const trees = batch(spots, this.lowPine, this.paint);
+      this.woods.set(mesh, trees);
+      mesh.add(trees);
     }
+    if (homes.length) mesh.add(batch(homes, this.house, this.paint));
     this.group.add(mesh);
     return mesh;
   }

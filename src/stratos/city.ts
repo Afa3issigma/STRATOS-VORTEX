@@ -224,16 +224,14 @@ export function buildCity(parent: THREE.Object3D, renderer: THREE.WebGLRenderer,
     const yRoad = getTerrainHeight(300, (shore.z0 + shore.z1) / 2);
     const district = new THREE.Mesh(new THREE.BoxGeometry(380, 0.5, 124), quay);
     district.position.set(320, yRoad - 0.21, shore.z0 > 300 ? 370 : 170);
+    district.receiveShadow = true;
     parent.add(district);
     for (let lane = 0; lane < 8; lane++) {
       const street = new THREE.Mesh(new THREE.BoxGeometry(7, 0.1, 120), asphalt);
       street.position.set(171 + lane * 42, yRoad + 0.05, district.position.z);
+      street.receiveShadow = true;
       parent.add(street);
     }
-    const avenue = new THREE.Mesh(new THREE.BoxGeometry(360, 0.3, 10), asphalt);
-    avenue.position.set(320, yRoad + 0.2, shore.z0 + 6);
-    avenue.receiveShadow = true;
-    parent.add(avenue);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < shore.cols; c++) {
         const x = 150 + c * 42 + (hash(c, r + shore.z0) - 0.5) * 6;
@@ -247,9 +245,10 @@ export function buildCity(parent: THREE.Object3D, renderer: THREE.WebGLRenderer,
         const b = makeBuilding(kind, facade, stone, crown, beaconMat);
         const y = getTerrainHeight(x, z);
         b.position.set(x, y, z);
+        b.name = "Building";
         b.scale.y = (0.61 + 0.4 * hash(c + 12, r + shore.z0)) * (z > 330 ? 0.76 : 1);
-        b.scale.x = b.scale.z = 0.82;
-        b.rotation.y = (Math.floor(hash(c, r) * 4) * Math.PI) / 2;
+        b.scale.x = b.scale.z = 0.75;
+        b.rotation.y = (Math.floor(hash(c, r) * (kind.w > 24 ? 1 : 4)) * Math.PI) / 2;
         parent.add(b);
       }
     }

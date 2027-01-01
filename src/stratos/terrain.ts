@@ -109,7 +109,17 @@ export function elevation(x: number, z: number) {
   const river = Math.abs(z - 268 - 54 * Math.sin(beyond / 115) * smooth(beyond / 130));
   const channel = (1 - smooth((river - 36) / 62)) * (1 - smooth((beyond - 275) / 220));
   const banks = basin - Math.max(0, basin + 11) * channel;
-  return banks + (quay - banks) * harbor;
+  const landscape = banks + (quay - banks) * harbor;
+
+  // A glacial pass links the harbor approach to the northern lowlands.
+  // Carve only the raised terrain, preserving the natural shoreline.
+  if (z >= 40 || z <= -2750 || Math.abs(x - 280) > 630) return landscape;
+  const pass = smooth((40 - z) / 310) * smooth((z + 2750) / 580);
+  const stream = 280 + 82 * Math.sin(z / 196) + 28 * Math.cos(z / 73);
+  const offset = Math.abs(x - stream);
+  const valley = 1 - smooth((offset - 128) / (305 + 94 * headlands));
+  const floor = -7 + smooth((offset - 11) / 88) * (28 + headlands * 54 + detail * 13);
+  return landscape - pass * valley * Math.max(0, landscape - floor);
 }
 
 export function getTerrainHeight(x: number, z: number) {

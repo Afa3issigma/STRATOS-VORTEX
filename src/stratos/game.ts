@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { cockpit } from "./cockpit";
+import { harborTraffic } from "./harbor";
 import { buildCity } from "./city";
 import { makeSurfaces } from "./surfaces";
 import { ChunkWorld } from "./chunks";
 import { Grade } from "./grade";
-import { biomeAt, cloudDensity, getTerrainHeight as heightAt, hash, slopeAt } from "./terrain";
+import { biomeAt, cloudDensity, getTerrainHeight as heightAt, slopeAt } from "./terrain";
 
 declare global {
   interface Window {
@@ -20,7 +22,6 @@ declare global {
 }
 
 const SAVE_KEY = "stratos-vortex-v1";
-const WORLD = 1800;
 const STEP = 1 / 60;
 
 type Mode = "menu" | "free" | "gates" | "intercept";
@@ -176,6 +177,7 @@ export function mountStratos(root: HTMLElement) {
   launchButtons.forEach((button) => { button.disabled = true; });
   intro.textContent = "Loading aircraft and harbor…";
   const hud = root.querySelector<HTMLElement>("#hud")!;
+  const instruments = cockpit(hud);
   const banner = root.querySelector<HTMLElement>("#banner")!;
   const radar = root.querySelector<HTMLCanvasElement>("#radar")!;
   const rctx = radar.getContext("2d")!;
@@ -221,6 +223,29 @@ export function mountStratos(root: HTMLElement) {
   const hemi = new THREE.HemisphereLight(0x8ea0b3, 0x1a2420, 0.55);
   const sun = new THREE.DirectionalLight(0xffe0b0, 2.4);
   scene.add(hemi, sun, sun.target);
+  // Only static structures cast onto the port. Cache the map until the sun moves.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  sun.castShadow = true;
+  sun.shadow.autoUpdate = false;
+  sun.shadow.mapSize.set(1024,1024);
+  Object.assign(sun.shadow.camera, {left:-370,right:370,top:370,bottom:-370,near:1000,far:3000});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.48;
+  sun.shadow.bias = -0.00012;
+  sun.target.position.set(320,0,268);
+  const traffic = harborTraffic(scene);
+  const obstacles: THREE.Box3[] = [];
+  function registerStructure(obj: THREE.Object3D) {
+    obj.updateWorldMatrix(true,true);
+    obj.traverse(part=>{
+      if (!(part instanceof THREE.Mesh)) return;
+      part.castShadow = part.receiveShadow = true;
+      if (part.parent === buildings || part.name.startsWith("Cable")) return;
+      const box = new THREE.Box3().setFromObject(part);
+      if (box.max.y - box.min.y > 0.8) obstacles.push(box.expandByScalar(1.5));
+    });
+  }
   scene.add(new THREE.AmbientLight(0x203040, 0.25));
 
   const skyMat = new THREE.ShaderMaterial({
@@ -528,13 +553,9 @@ export function mountStratos(root: HTMLElement) {
     explosions.push({ sprite, life: 0 });
   }
 
-  const trees = new THREE.Group();
-  scene.add(trees);
   const buildings = new THREE.Group();
   scene.add(buildings);
 
-  const m4 = new THREE.Matrix4();
-  const treeInst: THREE.InstancedMesh[] = [];
   const jetParts: Record<string, THREE.Object3D | undefined> = {};
   const flameMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -605,10 +626,11 @@ export function mountStratos(root: HTMLElement) {
   const trailR: THREE.Vector3[] = [];
 
   const runway = new THREE.Mesh(
-    new THREE.BoxGeometry(90, 0.3, 14),
+    new THREE.BoxGeometry(14, 0.3, 86),
     new THREE.MeshStandardMaterial({ color: 0x1a1f24, roughness: 0.45, metalness: 0.4 }),
   );
-  runway.position.set(190, Math.max(0.4, heightAt(190, 330) + 0.15), 330);
+  runway.position.set(190, Math.max(0.4, heightAt(190, 370) + 0.15), 370);
+  runway.receiveShadow = true;
   scene.add(runway);
 
   const audio = makeAudio();
@@ -632,6 +654,7 @@ export function mountStratos(root: HTMLElement) {
 
   function respawn() {
     const ground = heightAt(280, 430);
+    lastCam = -1;
     state.pos.set(280, state.mode === "gates" ? 150 : Math.max(ground + 70, 175), 430);
     state.yaw = 0;
     state.pitch = state.mode === "gates" ? 0 : 0.02;
@@ -688,7 +711,8 @@ export function mountStratos(root: HTMLElement) {
   function applyTOD() {
     const t = TODS[state.tod];
     sunDir.set(Math.cos(t.elev) * Math.sin(t.az), Math.sin(t.elev), Math.cos(t.elev) * Math.cos(t.az)).normalize();
-    sun.position.copy(sunDir).multiplyScalar(2000);
+    sun.position.copy(sun.target.position).addScaledVector(sunDir,2000);
+    sun.shadow.needsUpdate = true;
     sun.color.copy(t.sun);
     sun.intensity = t.intensity;
     scene.environmentIntensity = 0.38 - 0.29 * t.night;
@@ -859,6 +883,8 @@ export function mountStratos(root: HTMLElement) {
   const right = new THREE.Vector3();
   const upV = new THREE.Vector3();
   const desired = new THREE.Vector3();
+  const chaseDir = new THREE.Vector3(0,0,-1);
+  let lastCam = -1;
   const camUp = new THREE.Vector3(0, 1, 0);
   const sunProj = new THREE.Vector3();
 
@@ -906,12 +932,19 @@ export function mountStratos(root: HTMLElement) {
     state.pitch = Math.max(-0.95, Math.min(1.05, state.pitch));
     state.rollVel = input.rollI;
     state.pitchVel = input.pitchI;
-    const bankYaw = state.roll * 2.4 * Math.min(1, state.speed / 70);
-    state.yaw += (bankYaw + input.rollI * 0.45 + input.yawI * 0.85) * dt;
+    // Keep the short gate turns possible, but widen the turn radius at speed.
+    const agility = state.mode === "gates" ? 2.4 : 1.38;
+    const turnScale = Math.min(1, state.speed / 70, 200 / Math.max(1,state.speed));
+    const bankYaw = state.roll * agility * turnScale;
+    state.yaw += (bankYaw + input.yawI * 0.85) * dt;
 
     if (input.burner && state.ab > 0) state.ab = Math.max(0, state.ab - dt * 0.18);
     else state.ab = Math.min(1, state.ab + dt * 0.07);
-    const throttle = input.brake ? -0.65 : input.burner && state.ab > 0.02 ? 1 : state.mode === "gates" ? 0.12 : 0.58;
+    // Trim for cruise instead of accelerating to maximum speed hands-off.
+    const cruise = state.mode === "gates" ? 155 : state.mode === "free" ? 174 : 245;
+    const trim = state.onGround ? 0.58 : THREE.MathUtils.clamp(
+      (cruise * 0.04 + cruise * cruise * 0.00009 + (cruise - state.speed) * 0.25) / 92, 0, 0.58);
+    const throttle = input.brake ? -0.65 : input.burner && state.ab > 0.02 ? 1 : trim;
     const climb = Math.sin(state.pitch);
     const thrust = throttle * (state.onGround ? 70 : 92);
     const drag = state.speed * (state.onGround ? 0.12 : 0.04) + state.speed * state.speed * 0.00009;
@@ -928,10 +961,19 @@ export function mountStratos(root: HTMLElement) {
     forward.set(0, 0, -1).applyQuaternion(craft.quaternion);
     state.pos.addScaledVector(forward, state.speed * dt);
     const ground = heightAt(state.pos.x, state.pos.z);
+    if (state.pos.y < 155 && Math.abs(state.pos.x-320)<205 && Math.abs(state.pos.z-268)<180 &&
+        obstacles.some(box=>box.containsPoint(state.pos))) {
+      crash();
+      return;
+    }
     state.sink = (prevY - state.pos.y) / Math.max(dt, 0.001);
     const agl = state.pos.y - Math.max(ground, 0);
     if (agl < 40 && state.speed < 150 && !input.burner) state.gear = true;
     if (agl > 55 && state.speed > 90) state.gear = false;
+    if (ground <= 0 && (state.onGround || agl < 2.2)) {
+      crash();
+      return;
+    }
     if (state.onGround) {
       state.pos.y = ground + 1.65;
       state.pitch *= 1 - Math.min(1, dt * 4);
@@ -941,7 +983,7 @@ export function mountStratos(root: HTMLElement) {
         state.pos.y += 0.6;
         say("ROTATE");
       }
-    } else if (agl < 2.4 && state.gear && slopeAt(state.pos.x, state.pos.z) < 0.42) {
+    } else if (ground > 0 && agl < 2.4 && state.gear && slopeAt(state.pos.x, state.pos.z) < 0.42) {
       if (state.sink > 26) crash();
       else {
         state.onGround = true;
@@ -949,7 +991,7 @@ export function mountStratos(root: HTMLElement) {
         say(state.sink > 12 ? "FIRM" : "GREASED");
         audio.chime();
       }
-    } else if (state.pos.y < ground + 2.2 || (ground < 1 && state.pos.y < 1.2)) crash();
+    } else if (agl < 2.2) crash();
 
     state.g = 1 + Math.abs(state.rollVel) * state.speed * 0.004 + Math.abs(state.pitchVel) * state.speed * 0.003;
 
@@ -1052,6 +1094,9 @@ export function mountStratos(root: HTMLElement) {
 
   function render(dt: number, time: number) {
     const t = TODS[state.tod];
+    chunks.foliage = settings.trees;
+    chunks.update(state.pos.x,state.pos.z);
+    traffic.update(time,t.night,state.pos);
     hemi.intensity = 0.28 + (1 - t.night) * 0.55 + t.storm * Math.pow(Math.max(0, Math.sin(time * 0.78)), 320);
     skyMat.uniforms.time.value = time;
     skyMat.uniforms.clouds.value = settings.clouds ? 1 : 0;
@@ -1105,7 +1150,7 @@ export function mountStratos(root: HTMLElement) {
     }
 
     if (settings.vapor && state.speed > 90 && state.mode !== "menu") {
-      const tip = 7.2;
+      const tip = 9.45;
       trailL.unshift(state.pos.clone().addScaledVector(right, -tip).addScaledVector(upV, -0.25).addScaledVector(forward, -1.2));
       trailR.unshift(state.pos.clone().addScaledVector(right, tip).addScaledVector(upV, -0.25).addScaledVector(forward, -1.2));
     }
@@ -1115,7 +1160,7 @@ export function mountStratos(root: HTMLElement) {
     }
     const writeRibbon = (points: THREE.Vector3[], pos: Float32Array, fade: Float32Array) => {
       for (let i = 0; i < trailLen; i++) {
-        const p = points[i] || points[0] || state.pos;
+        const p = points[i] || points[points.length - 1] || state.pos;
         const q = points[Math.min(Math.max(points.length - 1, 0), i + 1)] || p;
         trailTan.subVectors(p, q);
         if (trailTan.lengthSq() < 1e-6) trailTan.copy(forward);
@@ -1156,7 +1201,15 @@ export function mountStratos(root: HTMLElement) {
       e.sprite.visible = e.life > 0;
     }
 
-    const follow = 28 + Math.min(state.speed, 360) * 0.035;
+    const speedRatio = THREE.MathUtils.smoothstep(state.speed,90,420);
+    const follow = 29 + speedRatio*5;
+    const targetFov = state.mode === "menu" ? 57 : 64 + speedRatio*13 + (burn ? 4 : 0);
+    camera.fov = THREE.MathUtils.damp(camera.fov,targetFov,4,dt);
+    if (lastCam !== state.camMode) {
+      chaseDir.copy(forward);
+      if (state.camMode === 2) camera.position.copy(state.pos).addScaledVector(right, 20).addScaledVector(upV, 6);
+    }
+    lastCam = state.mode === "menu" ? -1 : state.camMode;
     craft.visible = state.mode === "menu" || state.camMode !== 1;
     if (state.mode === "menu") {
       const angle = 0.82 + 0.32 * Math.sin(time * 0.14);
@@ -1174,13 +1227,18 @@ export function mountStratos(root: HTMLElement) {
       camera.up.set(0, 1, 0);
       camera.lookAt(state.pos);
     } else {
-      camera.position.copy(state.pos).addScaledVector(forward, -follow);
-      camera.position.y += 7;
-      camUp.set(0, 1, 0).lerp(upV, 0.22).normalize();
+      chaseDir.lerp(forward, 1 - Math.exp(-13*dt)).normalize();
+      // Recover immediately after an abrupt reversal or a respawn.
+      if (chaseDir.dot(forward) < 0.65) chaseDir.copy(forward);
+      camera.position.copy(state.pos).addScaledVector(chaseDir, -follow);
+      camera.position.y += 8.5;
+      camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x,camera.position.z)+3);
+      camUp.set(0, 1, 0).lerp(upV, 0.32).normalize();
       camera.up.copy(camUp);
-      camera.lookAt(tmp.copy(state.pos).addScaledVector(forward, 42));
+      camera.lookAt(tmp.copy(state.pos).addScaledVector(forward, 18));
     }
 
+    instruments(state.camMode === 1 && state.mode !== "menu",camera,state.pitch,state.roll,state.yaw);
     sky.position.copy(camera.position);
     const w = root.clientWidth || 1;
     const h = root.clientHeight || 1;
@@ -1231,11 +1289,11 @@ export function mountStratos(root: HTMLElement) {
     });
 
 
-    chunks.update(state.pos.x, state.pos.z);
+
     const mistAmt = cloudDensity(camera.position.x, camera.position.y, camera.position.z, time);
     const mistEl = root.querySelector<HTMLElement>("#mist");
     if (mistEl) mistEl.style.opacity = settings.clouds ? String(Math.min(0.65, mistAmt)) : "0";
-    if (mistAmt > 0.4 && state.mode !== "menu") state.roll += Math.sin(time * 17) * 0.015;
+    if (mistAmt > 0.4 && state.mode !== "menu") state.roll += Math.sin(time * 17) * 0.9 * dt;
     audio.update(state.speed, burn, settings.muted || state.mode === "menu", state.boom, t.storm > 0, mistAmt);
 
     const knots = state.speed * 1.944;
@@ -1265,11 +1323,6 @@ export function mountStratos(root: HTMLElement) {
     if (phase) phase.textContent = state.onGround ? "GND" : "AIR";
     const gearEl = root.querySelector("#gear");
     if (gearEl) gearEl.textContent = state.gear ? "GEAR DOWN" : "GEAR UP";
-    if (treeInst.length) {
-      const n = settings.trees ? treeInst[0].userData.full : Math.floor(treeInst[0].userData.full * 0.35);
-      for (const inst of treeInst) inst.count = n;
-    }
-
     if (state.mode === "gates") {
       tmp.copy(gates[state.gate].position).sub(state.pos);
       const bearing = Math.atan2(tmp.x, -tmp.z) + state.yaw;
@@ -1431,9 +1484,11 @@ export function mountStratos(root: HTMLElement) {
       if (!n) continue;
       const local = craft.worldToLocal(n.getWorldPosition(new THREE.Vector3()));
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.42, 5.6, 20, 1, true), flameMat);
-      flame.rotation.x = -Math.PI / 2;
+      // Scale the exhaust from the nozzle rim, keeping its wide end attached.
+      flame.geometry.translate(0, 2.8, 0);
+      flame.rotation.x = Math.PI / 2;
       flame.position.copy(local);
-      flame.position.z += 2.8;
+      flame.position.z += 0.37;
       craft.add(flame);
       flames.push(flame);
     }
@@ -1458,14 +1513,16 @@ export function mountStratos(root: HTMLElement) {
       drones.push({ obj, rotors, cx: s.cx, cz: s.cz, r: s.r, ang: i, alive: true, hide: 0 });
     });
 
-    scatterPine(pineG.scene);
+    chunks.setPine(pineG.scene);
     buildCity(buildings, renderer, surfaces.concrete);
     tagEmissive(buildings);
+    registerStructure(buildings);
     strip(bridgeG.scene);
     bridgeG.scene.scale.setScalar(1);
     bridgeG.scene.position.set(280, 0, 268);
     tagEmissive(bridgeG.scene);
     scene.add(bridgeG.scene);
+    registerStructure(bridgeG.scene);
     intro.textContent = description;
     launchButtons.forEach((button) => { button.disabled = false; });
     applyTOD();
@@ -1481,52 +1538,6 @@ export function mountStratos(root: HTMLElement) {
     console.error(err);
   });
 
-  function scatterPine(src: THREE.Object3D) {
-    src.updateMatrixWorld(true);
-    const meshes: THREE.Mesh[] = [];
-    src.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        meshes.push(m);
-        if (meshes.length === 1) chunks.setPine(m.geometry, m.material as THREE.Material);
-      }
-    });
-    const spots: THREE.Matrix4[] = [];
-    const dummy = new THREE.Object3D();
-    for (let c = 0; c < 260 && spots.length < 1800; c++) {
-      const cx = (hash(c, 11) * 2 - 1) * WORLD * 0.82;
-      const cz = (hash(c, 17) * 2 - 1) * WORLD * 0.82;
-      const base = heightAt(cx, cz);
-      if (base < 7 || base > 88 || slopeAt(cx, cz) > 0.4) continue;
-      const biome = biomeAt(cx, cz);
-      if (biome === "Salt Flats" || biome === "Coastal Megacity") continue;
-      if (Math.abs(cx - 280) < 300 && cz > 70 && cz < 430 && base < 16) continue;
-      const count = 8 + Math.floor(hash(c, 2) * 10);
-      for (let k = 0; k < count && spots.length < 1800; k++) {
-        const x = cx + (hash(c * 17 + k, 4) - 0.5) * 46;
-        const z = cz + (hash(c * 9 + k, 6) - 0.5) * 46;
-        const h = heightAt(x, z);
-        if (h < 6 || h > 100 || slopeAt(x, z) > 0.5) continue;
-        dummy.position.set(x, h, z);
-        dummy.rotation.y = hash(k, c) * Math.PI * 2;
-        dummy.scale.setScalar(1.7 + hash(k + 3, c + 1) * 1.8);
-        dummy.updateMatrix();
-        spots.push(dummy.matrix.clone());
-      }
-    }
-    for (const mesh of meshes) {
-      const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, spots.length);
-      inst.userData.full = spots.length;
-      for (let i = 0; i < spots.length; i++) {
-        m4.multiplyMatrices(spots[i], mesh.matrixWorld);
-        inst.setMatrixAt(i, m4);
-      }
-        inst.instanceMatrix.needsUpdate = true;
-        trees.add(inst);
-      treeInst.push(inst);
-    }
-  }
-
   requestAnimationFrame(frame);
 
   return () => {
@@ -1540,6 +1551,9 @@ export function mountStratos(root: HTMLElement) {
     clock.dispose();
     delete window.__controlsTest;
     audio.stop();
+    traffic.dispose();
+    chunks.dispose();
+    sun.shadow.dispose();
     renderer.dispose();
     reflTarget.dispose();
   };
