@@ -162,26 +162,61 @@
 }
 
 .hud .cluster {
-  position: absolute;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   font-family: var(--font-display);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--color-bg) 80%, transparent);
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
-.hud .tl { top: 1rem; left: 1rem; }
-.hud .tr { top: 1rem; right: 1rem; text-align: right; }
+.topbar {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.topbar .cluster {
+  position: static;
+  min-width: 0;
+}
+
+.topbar .cluster.right {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.top-mid {
+  pointer-events: auto;
+  flex: 0 0 auto;
+}
+
 .hud .bl {
-  left: 1rem;
-  bottom: 1rem;
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
   flex-direction: row;
   align-items: flex-end;
   gap: 1rem;
 }
-.hud .br { right: 1rem; bottom: 1rem; align-items: flex-end; }
+.hud .br {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  align-items: flex-end;
+}
 
 .k {
   color: var(--color-muted);
@@ -242,7 +277,7 @@
 
 .drawer {
   position: absolute;
-  top: 4.2rem;
+  top: 5.4rem;
   left: 50%;
   transform: translateX(-50%);
   width: min(22rem, calc(100% - 2rem));
