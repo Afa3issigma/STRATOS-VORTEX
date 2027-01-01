@@ -1,4 +1,5 @@
 export type Biome =
+  | "Green Valley"
   | "Alpine Fjords"
   | "Coastal Megacity"
   | "Red Canyon"
@@ -74,14 +75,36 @@ export function biomeIndex(x: number, z: number) {
 }
 
 export function biomeAt(x: number, z: number): Biome {
+  if (valleyWeight(x, z) > 0.5) return "Green Valley";
   const dx = (x - 200) / 1400;
   const dz = (z - 320) / 1400;
   if (dx * dx + dz * dz < 1) return "Alpine Fjords";
   return BIOMES[biomeIndex(x, z)];
 }
 
+export const runway = { x: 280, z: 4500, width: 45, length: 1400, altitude: 54 };
+
+export function runwayDistance(x: number, z: number) {
+  return Math.max(Math.abs(x - runway.x) - runway.width / 2, Math.abs(z - runway.z) - runway.length / 2);
+}
+
+export function valleyWeight(x: number, z: number) {
+  return smooth((3600 - Math.abs(z - 5600)) / 1200) * smooth((4200 - Math.abs(x - runway.x)) / 1400);
+}
+
+// Rolling pasture between two irregular wooded ridgelines. The apron and
+// both thresholds are part of the height field used for wheels and radar.
+function valleyHeight(x: number, z: number) {
+  const dx = Math.abs(x - runway.x + 125 * Math.sin(z / 340));
+  const hills = vnoise(x / 410 + 4, z / 470) * 78 + vnoise(x / 173, z / 161) * 24;
+  const ridge = smooth((dx - 160) / 650) * (40 + 110 * vnoise(x / 640, z / 860));
+  return runway.altitude + smooth((runwayDistance(x, z) - 60) / 280) * (ridge + hills - 31);
+}
+
 // Signed elevation keeps the seabed below the waves. Flight uses sea level.
 export function elevation(x: number, z: number) {
+  const weight = valleyWeight(x, z);
+  if (weight === 1) return valleyHeight(x, z);
   const u = x + 205 * (vnoise(x / 490 + 11, z / 490) - 0.5);
   const v = z + 185 * (vnoise(x / 510, z / 510 - 5) - 0.5);
   const shelf = vnoise(u / 970 + 3.7, v / 970 - 2.2);
@@ -111,6 +134,8 @@ export function elevation(x: number, z: number) {
   const banks = basin - Math.max(0, basin + 11) * channel;
   const landscape = banks + (quay - banks) * harbor;
 
+  if (weight > 0) return landscape + weight * (valleyHeight(x, z) - landscape);
+
   // A glacial pass links the harbor approach to the northern lowlands.
   // Carve only the raised terrain, preserving the natural shoreline.
   if (z >= 40 || z <= -2750 || Math.abs(x - 280) > 630) return landscape;
@@ -128,7 +153,13 @@ export function getTerrainHeight(x: number, z: number) {
 
 export function slopeAt(x: number, z: number) {
   const e = 6;
-  return Math.hypot(getTerrainHeight(x + e, z) - getTerrainHeight(x - e, z), getTerrainHeight(x, z + e) - getTerrainHeight(x, z - e)) / (e * 2);
+  return (
+    Math.hypot(
+      getTerrainHeight(x + e, z) - getTerrainHeight(x - e, z),
+      getTerrainHeight(x, z + e) - getTerrainHeight(x, z - e),
+    ) /
+    (e * 2)
+  );
 }
 
 export function cloudDensity(x: number, y: number, z: number, time: number) {

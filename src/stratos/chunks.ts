@@ -1,12 +1,14 @@
 import * as THREE from "three";
-import { biomeAt, elevation, hash, vnoise } from "./terrain";
+import type { Surfaces } from "./surfaces";
+import { biomeAt, elevation, hash, runway, runwayDistance, valleyWeight, vnoise } from "./terrain";
 
+import { forestShadows, canopyMaterial, runwayPaint, woodland } from "./valley";
 import { district, roadDistance, nearHarbor, ROAD_X, ROAD_Z } from "./countryside";
 import { batch, cottage, distantPine, pineGeometry, type Site } from "./scenery";
 
-const SIZE = 640;
-const SEGS = 64;
+import { Horizon, SIZE, SEGS } from "./horizon";
 const RADIUS = 3;
+const SPAN = RADIUS * 2 + 1;
 
 const TINT: Record<string, string> = {
   "Alpine Fjords": "#3f6a44",
@@ -21,16 +23,26 @@ const TINT: Record<string, string> = {
   "Neon Industrial": "#3d4654",
 };
 
-function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; snow: THREE.Texture }) {
+function terrainMaterial(
+  surfaces: Surfaces,
+  markings: THREE.Texture,
+  occlusion: THREE.DataArrayTexture,
+  trees: THREE.IUniform<boolean>,
+) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uOcclusion = { value: occlusion };
+    shader.uniforms.uTrees = trees;
+    shader.uniforms.uPaint = { value: markings };
     shader.uniforms.uRock = { value: surfaces.rock };
     shader.uniforms.uGrass = { value: surfaces.grass };
-    shader.uniforms.uSnow = { value: surfaces.snow };
+    shader.uniforms.uHeath = { value: surfaces.heath };
+    shader.uniforms.uSand = { value: surfaces.sand };
+    shader.uniforms.uAsphalt = { value: surfaces.asphalt };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nattribute vec3 parcel;\nvarying vec3 vParcel;",
+        "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nattribute vec4 parcel;\nvarying vec4 vParcel;",
       )
       .replace(
         "#include <begin_vertex>",
@@ -42,10 +54,15 @@ function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; 
         `#include <common>
         varying vec3 vWPos;
         varying vec3 vWNorm;
-        varying vec3 vParcel;
+        varying vec4 vParcel;
+        uniform highp sampler2DArray uOcclusion;
+        uniform bool uTrees;
+        uniform sampler2D uPaint;
         uniform sampler2D uRock;
         uniform sampler2D uGrass;
-        uniform sampler2D uSnow;
+        uniform sampler2D uHeath;
+        uniform sampler2D uSand;
+        uniform sampler2D uAsphalt;
         vec3 tri(sampler2D tex, vec3 p, vec3 n, float sc) {
           vec3 b = abs(n);
           b = pow(max(b, vec3(0.001)), vec3(3.0));
@@ -60,23 +77,33 @@ function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; 
         `#include <normal_fragment_maps>
         vec3 N = normalize(vWNorm);
         vec2 uv = vWPos.xz;
-        float patchiness = texture2D(uGrass, uv / 410.0).g;
-        float height = vWPos.y + 24.0 * (patchiness - 0.18);
-        float steep = smoothstep(0.13, 0.44, 1.0 - N.y);
-        float rockM = max(steep, smoothstep(170.0, 330.0, height));
-        float snowM = smoothstep(285.0, 365.0, height + N.z * 32.0) * (1.0 - steep);
-        float sandM = 1.0 - smoothstep(2.0, 9.0, vWPos.y + patchiness * 7.0);
-        vec3 rock = tri(uRock, vWPos, N, 0.013);
-        rock *= 0.65 + tri(uRock, vWPos + 33.0, N, 0.069) * 2.0;
-        vec3 grass = texture2D(uGrass, uv / 54.0).rgb;
-        grass *= mix(vec3(0.56,0.74,0.84), vec3(1.85,1.32,0.85), smoothstep(0.08,0.32,patchiness));
-        float beds = texture2D(uRock, uv / 315.0).g;
-        rock *= mix(vec3(0.42,0.48,0.54),vec3(1.1,0.98,0.86),smoothstep(0.065,0.34,beds));
-        vec3 alb = mix(grass * vec3(0.65,0.74,0.72), rock, rockM);
-        alb = mix(alb, vec3(0.54,0.40,0.22) * (0.75 + rock), sandM);
-        alb = mix(alb, texture2D(uSnow, uv / 91.0).rgb, snowM);
-        alb *= mix(0.46, 1.0, smoothstep(0.0, 2.8, vWPos.y));
+        // Blend broad vegetation bands with close detail at independent scales.
+        vec2 rotated = mat2(0.8,0.6,-0.6,0.8) * uv;
+        vec3 heath = texture2D(uHeath,rotated/176.0).rgb;
+        float patchiness = texture2D(uGrass,uv/486.0).g;
+        float height = vWPos.y + 70.0 * (patchiness - 0.24) + 54.0 * (heath.r-0.17);
+        float slope = 1.0-clamp(N.y,0.0,1.0);
+        float steep = smoothstep(0.068,0.34,slope + (heath.g-0.12)*0.37);
+        float rockM = max(steep, smoothstep(175.0,345.0,height));
+        float snowM = smoothstep(347.0,423.0,height+N.z*46.0)*(1.0-steep);
+        float sandM = 1.0-smoothstep(1.0,6.5,vWPos.y+heath.g*12.0);
+        vec3 strata = tri(uRock,vWPos,N,1.0/93.0);
+        float stone = dot(strata,vec3(0.48,0.44,0.08));
+        vec3 rock = mix(strata,vec3(stone),0.82)*vec3(1.12,1.2,1.28);
+        rock *= 0.62 + tri(uRock,vWPos+33.0,N,1.0/19.0).r*2.2;
+        vec3 grass = texture2D(uGrass,uv/17.0).rgb * vec3(0.29,0.73,0.5);
+        grass *= mix(vec3(0.43,0.6,0.71),vec3(1.58,1.22,1.13),smoothstep(0.11,0.35,patchiness));
+        grass *= 0.58 + heath.r * 2.4;
+        vec3 alb = mix(grass,rock,rockM);
+        alb = mix(alb,texture2D(uSand,uv/45.0).rgb*vec3(1.4,1.31,1.12),sandM);
+        alb = mix(alb,vec3(0.72,0.8,0.88)*(0.86+stone),snowM);
+        alb *= mix(0.35,1.0,smoothstep(0.0,2.8,vWPos.y));
         // Fields follow the same warped grid as village roads and tree lines.
+        vec2 strip = uv - vec2(${runway.x}.0, ${runway.z}.0);
+        vec2 extent = vec2(${runway.width}.0, ${runway.length}.0);
+        vec2 edge = abs(strip) - extent * 0.5;
+        float apron = max(edge.x,edge.y);
+        float valley = smoothstep(0.,1200.,3600.-abs(uv.y-5600.))*smoothstep(0.,1400.,4200.-abs(strip.x));
         vec2 block = vec2(${ROAD_X}.0, ${ROAD_Z}.0);
         vec2 tile = vParcel.xy / block;
         vec2 field = tile * vec2(3.0, 4.0);
@@ -86,17 +113,43 @@ function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; 
         float rows = field.x * 112.0;
         float furrows = 0.94 + 0.06 * sin(rows) * (1.0 - smoothstep(0.8,3.0,fwidth(rows)));
         vec3 crop = mix(vec3(0.05,0.124,0.038),vec3(0.43,0.292,0.068),seed*seed);
+        vec3 pasture = mix(vec3(0.048,0.14,0.022),vec3(0.19,0.31,0.065),seed);
+        pasture = mix(pasture,vec3(0.47,0.38,0.135),smoothstep(0.71,0.94,seed));
+        crop = mix(crop,pasture,valley);
         crop *= furrows * (0.64 + grass.g * 1.7) * (1.0 - hedges * 0.58);
         float inland = smoothstep(4.0,10.0,vWPos.y) * (1.0 - smoothstep(70.0,155.0,height));
         float farms = inland * smoothstep(0.88,0.99,N.y) * smoothstep(0.37,0.62,vParcel.z);
+        farms = mix(farms,1.0-smoothstep(0.03,0.19,slope),valley);
         alb = mix(alb,crop,farms * 0.91);
+        vec3 forest = vec3(0.017,0.046,0.012) * (0.52 + grass.g*3.0);
+        alb = mix(alb,forest,vParcel.w);
         vec2 distRoad = abs(fract(tile + 0.5) - 0.5) * block;
         float rd = min(distRoad.x,distRoad.y);
         float aa = clamp(fwidth(rd),0.3,4.0);
         float asphalt = 1.0 - smoothstep(3.2-aa,3.2+aa,rd);
         float verge = 1.0 - smoothstep(4.6-aa,4.6+aa,rd);
-        vec3 road = mix(vec3(0.23,0.18,0.12),vec3(0.049,0.056,0.064),asphalt);
+        vec3 road = mix(vec3(0.23,0.18,0.12),texture2D(uAsphalt,uv/10.0).rgb*0.46,asphalt);
         alb = mix(alb,road,verge * smoothstep(0.76,0.93,N.y) * inland);
+        if (apron < 66.0) {
+          vec3 turf = vec3(0.30,0.34,0.096)*(0.56 + grass.g*1.7);
+          alb = mix(turf,alb,smoothstep(48.0,66.0,apron));
+          vec2 ru = strip / extent + 0.5;
+          float paint = texture2D(uPaint,ru).a;
+          vec3 tarmac = texture2D(uAsphalt,uv/24.0).rgb*0.35;
+          tarmac *= 0.72 + 0.28 * smoothstep(1.0,4.0,abs(abs(strip.x)-3.0));
+          vec3 surface = mix(tarmac, vec3(0.92,0.94,0.88),paint);
+          float blur = clamp(fwidth(apron),0.2,2.0);
+          alb = mix(surface,alb,smoothstep(-blur,blur,apron));
+        }
+        // Broad bands of cloud shade reveal the contours of distant hills.
+        alb *= 1.0 - valley * 0.42 * smoothstep(0.12,0.23,texture2D(uHeath,uv/2700.0).r);
+        float range = distance(uv,cameraPosition.xz);
+        if (uTrees && range < 1900.0 && valley > 0.0) {
+          vec2 grid = uv / ${SIZE}.0;
+          vec2 slot = mod(floor(grid),${SPAN}.0);
+          float shade = texture(uOcclusion,vec3(fract(grid),slot.x + slot.y * ${SPAN}.0)).r;
+          alb *= 1.0 - shade * (1.0-smoothstep(1350.0,1900.0,range));
+        }
         diffuseColor.rgb = alb * (0.88 + diffuseColor.rgb * 0.42);
         roughnessFactor = mix(0.94, 0.77, rockM);
         roughnessFactor = mix(roughnessFactor, 0.42, sandM);`,
@@ -109,9 +162,16 @@ export class ChunkWorld {
   readonly group = new THREE.Group();
   count = 0;
   private readonly material: THREE.MeshStandardMaterial;
+  private readonly horizon: Horizon;
   private readonly chunks = new Map<string, THREE.Mesh>();
   private readonly queued = new Set<string>();
   private readonly order: string[] = [];
+  private readonly shadows = forestShadows(SPAN, SIZE);
+  private readonly showTrees = { value: true };
+  private readonly markings = runwayPaint();
+  private readonly leaf = canopyMaterial();
+  private readonly crown = new THREE.PlaneGeometry(1, 1.12).translate(0, 0.51, 0);
+  private readonly stands = new Map<THREE.Mesh, THREE.InstancedMesh>();
   private readonly lowPine = distantPine();
   private pine = this.lowPine;
   private readonly house = cottage();
@@ -119,8 +179,10 @@ export class ChunkWorld {
   private readonly woods = new Map<THREE.Mesh, THREE.InstancedMesh>();
   foliage = true;
 
-  constructor(surfaces: { rock: THREE.Texture; grass: THREE.Texture; snow: THREE.Texture }) {
-    this.material = terrainMaterial(surfaces);
+  constructor(surfaces: Surfaces) {
+    this.material = terrainMaterial(surfaces, this.markings, this.shadows.texture, this.showTrees);
+    this.horizon = new Horizon(this.material);
+    this.group.add(this.horizon);
     this.group.name = "chunks";
   }
 
@@ -130,6 +192,7 @@ export class ChunkWorld {
 
   private release(mesh: THREE.Mesh) {
     this.woods.delete(mesh);
+    this.stands.delete(mesh);
     for (const child of mesh.children) if (child instanceof THREE.InstancedMesh) child.dispose();
     this.group.remove(mesh);
     mesh.geometry.dispose();
@@ -140,12 +203,19 @@ export class ChunkWorld {
     this.chunks.clear();
     this.pine.dispose();
     if (this.pine !== this.lowPine) this.lowPine.dispose();
+    this.horizon.dispose();
+    this.markings.dispose();
+    this.shadows.texture.dispose();
+    this.leaf.map?.dispose();
+    this.leaf.dispose();
+    this.crown.dispose();
     this.house.dispose();
     this.paint.dispose();
     this.material.dispose();
   }
 
-  update(x: number, z: number) {
+  update(x: number, z: number, preload = false) {
+    this.showTrees.value = this.foliage;
     const cx0 = Math.floor(x / SIZE);
     const cz0 = Math.floor(z / SIZE);
     const need = new Set<string>();
@@ -161,7 +231,7 @@ export class ChunkWorld {
       }
     }
     let built = 0;
-    while (this.order.length && built < 2) {
+    while (this.order.length && (preload || built < 2)) {
       const key = this.order.shift()!;
       this.queued.delete(key);
       if (!need.has(key) || this.chunks.has(key)) continue;
@@ -171,6 +241,8 @@ export class ChunkWorld {
     }
     for (const [key, mesh] of this.chunks) {
       if (need.has(key)) {
+        const stand = this.stands.get(mesh);
+        if (stand) stand.visible = this.foliage;
         const trees = this.woods.get(mesh);
         if (trees) {
           const distance = Math.hypot(x - mesh.position.x, z - mesh.position.z);
@@ -182,6 +254,7 @@ export class ChunkWorld {
       this.release(mesh);
       this.chunks.delete(key);
     }
+    if (built) this.horizon.sync(cx0, cz0, this.chunks);
     this.count = this.chunks.size;
     return built;
   }
@@ -201,9 +274,10 @@ export class ChunkWorld {
     const colors = new Float32Array(pos.count * 3);
     const col = new THREE.Color();
     const sand = new THREE.Color("#c2b48c");
+    const crowns: Site[] = [];
     const spots: Site[] = [];
     const homes: Site[] = [];
-    const parcel = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    const parcel = new THREE.BufferAttribute(new Float32Array(pos.count * 4), 4);
     geo.setAttribute("parcel", parcel);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -226,12 +300,23 @@ export class ChunkWorld {
         const z = cz * SIZE + j * step;
         const { u, v } = district(x, z);
         const farmland = vnoise(x / 280 + 19, z / 280 - 3);
-        parcel.setXYZ(idx, u, v, farmland);
+        const density = woodland(x, z, h, u, v);
+        parcel.setXYZW(idx, u, v, farmland, density);
+        if (runwayDistance(x, z) < 65) continue;
         if (i === SEGS || j === SEGS || h < 8 || h > 205 || slope > 0.59 || nearHarbor(x, z)) continue;
         const distance = roadDistance(u, v);
         const a = hash(x, z);
         const b = hash(z + 7, x - 33);
-        if (
+        if (density > 0 && distance > 8 && a < density) {
+          crowns.push({
+            x: x - cx * SIZE - SIZE / 2 + (b - 0.5) * 10,
+            y: h - 0.8,
+            z: z - cz * SIZE - SIZE / 2 + (hash(x + 1, z) - 0.5) * 10,
+            scale: (9 + hash(x - 4, z) * 8) * (density < 0.65 ? 0.63 : 1),
+            yaw: 0,
+            shade: 0.44 + b * 0.8,
+          });
+        } else if (
           distance >= 11 &&
           distance < 23 &&
           slope < 0.18 &&
@@ -251,6 +336,7 @@ export class ChunkWorld {
             shade: 0.42 + a * 0.78,
           });
         } else if (
+          valleyWeight(x, z) < 0.5 &&
           distance > 10 &&
           biome !== "Salt Flats" &&
           biome !== "Coastal Megacity" &&
@@ -261,7 +347,7 @@ export class ChunkWorld {
             x: x - cx * SIZE - SIZE / 2 + (b - 0.5) * 5,
             y: h - 0.75,
             z: z - cz * SIZE - SIZE / 2 + (hash(x + 1, z) - 0.5) * 5,
-            scale: 1.45 + hash(x - 4, z) * 2.1,
+            scale: 2.25 + hash(x - 4, z) * 2.85,
             yaw: b * 6.28,
             shade: 0.57 + b * 0.59,
           });
@@ -291,6 +377,12 @@ export class ChunkWorld {
     const mesh = new THREE.Mesh(geo, this.material);
     mesh.position.set((cx + 0.5) * SIZE, 0, (cz + 0.5) * SIZE);
     mesh.receiveShadow = true;
+    this.shadows.bake(cx, cz, crowns);
+    if (crowns.length) {
+      const stand = batch(crowns, this.crown, this.leaf);
+      this.stands.set(mesh, stand);
+      mesh.add(stand);
+    }
     if (spots.length) {
       const trees = batch(spots, this.lowPine, this.paint);
       this.woods.set(mesh, trees);
