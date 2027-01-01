@@ -247,6 +247,14 @@
 
 .banner.show { opacity: 1; }
 
+.mist {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(226, 232, 236, 0.55);
+  opacity: 0;
+}
+
 .ab {
   width: 7rem;
   height: 0.4rem;

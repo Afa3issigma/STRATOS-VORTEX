@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { ChunkWorld } from "./chunks";
+import { Grade } from "./grade";
+import { biomeAt, cloudDensity, getTerrainHeight as heightAt, hash, slopeAt } from "./terrain";
 
 declare global {
   interface Window {
@@ -16,7 +19,6 @@ declare global {
 
 const SAVE_KEY = "stratos-vortex-v1";
 const WORLD = 1800;
-const SEGS = 256;
 const STEP = 1 / 60;
 
 type Mode = "menu" | "free" | "gates" | "intercept";
@@ -30,79 +32,6 @@ function pressed(code: string) {
   return held.has(code);
 }
 
-function hash(ix: number, iz: number) {
-  let n = Math.imul(ix | 0, 374761393) + Math.imul(iz | 0, 668265263);
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-}
-
-function vnoise(x: number, z: number) {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
-  const uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const a = hash(ix, iz);
-  const b = hash(ix + 1, iz);
-  const c = hash(ix, iz + 1);
-  const d = hash(ix + 1, iz + 1);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
-
-function ridged(x: number, z: number) {
-  let freq = 1;
-  let amp = 0.62;
-  let weight = 1;
-  let sum = 0;
-  for (let i = 0; i < 6; i++) {
-    let n = vnoise(x * freq, z * freq) * 2 - 1;
-    n = 1 - Math.abs(n);
-    n *= n;
-    n *= weight;
-    weight = Math.min(1, Math.max(0, n * 2.15));
-    sum += n * amp;
-    freq *= 2.17;
-    amp *= 0.48;
-  }
-  return sum;
-}
-
-function smooth(t: number) {
-  const x = Math.min(1, Math.max(0, t));
-  return x * x * (3 - 2 * x);
-}
-
-function heightAt(x: number, z: number) {
-  const warp = vnoise(x * 0.00032, z * 0.00032);
-  const warp2 = vnoise(x * 0.00032 + 5.1, z * 0.00032 - 2.4);
-  const wx = x * 0.00125 + warp * 2.8;
-  const wz = z * 0.00125 + warp2 * 2.8;
-  let n = Math.pow(Math.max(0, ridged(wx, wz)), 1.55);
-  const r = Math.hypot(x, z) / (WORLD * 0.94);
-  let mask = smooth(1.04 - r);
-  mask = Math.max(mask, Math.exp(-((x + 820) ** 2 + (z - 480) ** 2) / (300 * 300)) * 0.88);
-  let h = (n * 1.45 - 0.06) * mask * 290;
-  const gorge = Math.abs(vnoise(x * 0.0024 + 19, z * 0.0024) * 2 - 1);
-  if (gorge < 0.07 && h > 24) h *= 0.15 + (gorge / 0.07) * 0.85;
-  const dx = (x - 280) / 250;
-  const dz = (z - 210) / 200;
-  const city = Math.exp(-(dx * dx + dz * dz));
-  if (city > 0.28) {
-    const blend = smooth((city - 0.28) / 0.45);
-    h = h * (1 - blend) + 3.1 * blend;
-  }
-  const across = Math.exp(-((z - 268) ** 2) / (32 * 32));
-  const along = smooth((x - 20) / 30) * (1 - smooth((x - 540) / 50));
-  h *= 1 - across * along * 0.985;
-  return h < 0.35 ? 0 : h;
-}
-
-function slopeAt(x: number, z: number) {
-  const e = 6;
-  return Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (e * 2);
-}
-
 const TODS = [
   {
     id: "Golden Hour",
@@ -112,11 +41,11 @@ const TODS = [
     horizon: new THREE.Color("#f0a56a"),
     mist: new THREE.Color("#e08a58"),
     sun: new THREE.Color("#fff3d8"),
-    intensity: 3.15,
+    intensity: 2.15,
     storm: 0,
     night: 0,
     fog: 0.00042,
-    exposure: 1.0,
+    exposure: 0.95,
   },
   {
     id: "Alpine Storm",
@@ -130,7 +59,21 @@ const TODS = [
     storm: 1,
     night: 0,
     fog: 0.00085,
-    exposure: 0.92,
+    exposure: 0.85,
+  },
+  {
+    id: "Day",
+    elev: 1.05,
+    az: 0.4,
+    zenith: new THREE.Color("#3a6ea8"),
+    horizon: new THREE.Color("#d7e7f2"),
+    mist: new THREE.Color("#b7c9d6"),
+    sun: new THREE.Color("#fff6e8"),
+    intensity: 2.4,
+    storm: 0,
+    night: 0,
+    fog: 0.00028,
+    exposure: 1.05,
   },
   {
     id: "Midnight Neon",
@@ -144,7 +87,7 @@ const TODS = [
     storm: 0,
     night: 1,
     fog: 0.00042,
-    exposure: 1.15,
+    exposure: 0.85,
   },
 ];
 
@@ -170,7 +113,7 @@ export function mountStratos(root: HTMLElement) {
         <label><input id="mouse" type="checkbox" /> Mouse steer</label>
         <span id="best"></span>
       </div>
-      <p class="keys">W S pitch · A D roll · Q E yaw · Shift burner · Ctrl brake · Space fire · C camera · T time · M mute · R respawn</p>
+      <p class="keys">W S pitch · A D roll · Q E yaw · Shift burner · Ctrl brake · G gear · Space fire · C camera · T weather · M mute · R respawn</p>
     </div>
     <div class="hud hidden" id="hud">
       <div class="topbar">
@@ -184,20 +127,23 @@ export function mountStratos(root: HTMLElement) {
         </div>
         <div class="cluster right">
           <span class="k" id="tod">Golden Hour</span>
+          <span class="k" id="phase">AIR</span>
+          <span class="k" id="gear">GEAR UP</span>
           <span class="k" id="cam-label">Chase</span>
           <span class="k" id="lock">No lock</span>
         </div>
       </div>
       <div class="drawer" id="drawer">
-        <button type="button" data-k="refl">Reflections</button>
+        <button type="button" data-k="refl">SSR</button>
         <button type="button" data-k="clouds">Clouds</button>
-        <button type="button" data-k="glow">Sun glow</button>
-        <button type="button" data-k="lens">Lens streak</button>
+        <button type="button" data-k="glow">God rays</button>
+        <button type="button" data-k="lens">Flare</button>
         <button type="button" data-k="vapor">Vapor</button>
         <button type="button" data-k="trees">Foliage</button>
         <p class="fps" id="fps">FPS</p>
       </div>
       <div class="banner" id="banner"></div>
+      <div class="mist" id="mist"></div>
       <div class="cluster bl">
         <div><span class="k">Speed</span><div class="v" id="spd">0<em>kt</em></div></div>
         <div><span class="k">Mach</span><div class="v" id="mach">0</div></div>
@@ -331,8 +277,8 @@ export function mountStratos(root: HTMLElement) {
           }
         }
         float mu = max(dot(dir, normalize(sunDir)), 0.0);
-        col += sunColor * pow(mu, 2800.0) * 8.0;
-        col += sunColor * pow(mu, 12.0) * 0.28;
+        col += sunColor * pow(mu, 2800.0) * 4.0;
+        col += sunColor * pow(mu, 48.0) * 0.06;
         col = mix(col, col * vec3(0.45, 0.5, 0.58), storm * 0.65);
         gl_FragColor = vec4(col, 1.0);
       }`,
@@ -370,13 +316,17 @@ export function mountStratos(root: HTMLElement) {
         dz += dir.y * c;
       }
       void main() {
-        vec2 xz = position.xz;
-        float amp = mix(1.0, 2.4, storm);
+        vec2 xz = (modelMatrix * vec4(position, 1.0)).xz;
+        float amp = mix(1.0, 2.2, storm);
         float h = 0.0; float dx = 0.0; float dz = 0.0;
-        wave(normalize(vec2(1.0, 0.2)), 0.42 * amp, 0.03, 0.75, h, dx, dz, xz);
-        wave(normalize(vec2(-0.2, 1.0)), 0.26 * amp, 0.05, 1.05, h, dx, dz, xz);
-        wave(normalize(vec2(0.6, -0.4)), 0.12 * amp, 0.09, 1.4, h, dx, dz, xz);
-        wave(normalize(vec2(-0.8, 0.1)), 0.06 * amp, 0.16, 1.8, h, dx, dz, xz);
+        wave(normalize(vec2(1.0, 0.2)), 0.55 * amp, 0.018, 0.55, h, dx, dz, xz);
+        wave(normalize(vec2(-0.15, 1.0)), 0.36 * amp, 0.031, 0.8, h, dx, dz, xz);
+        wave(normalize(vec2(0.7, 0.35)), 0.22 * amp, 0.05, 1.05, h, dx, dz, xz);
+        wave(normalize(vec2(-0.55, -0.7)), 0.16 * amp, 0.08, 1.25, h, dx, dz, xz);
+        wave(normalize(vec2(0.2, -0.9)), 0.1 * amp, 0.12, 1.5, h, dx, dz, xz);
+        wave(normalize(vec2(-0.85, 0.25)), 0.07 * amp, 0.18, 1.8, h, dx, dz, xz);
+        wave(normalize(vec2(0.4, 0.15)), 0.04 * amp, 0.27, 2.1, h, dx, dz, xz);
+        wave(normalize(vec2(-0.1, 0.55)), 0.025 * amp, 0.4, 2.4, h, dx, dz, xz);
         vec3 p = position + vec3(dx * 0.35, h, dz * 0.35);
         vec4 w = modelMatrix * vec4(p, 1.0);
         vWorld = w.xyz;
@@ -426,7 +376,7 @@ export function mountStratos(root: HTMLElement) {
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2.4, WORLD * 2.4, 180, 180), oceanMat);
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000, 160, 160), oceanMat);
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = 0;
   scene.add(ocean);
@@ -470,69 +420,12 @@ export function mountStratos(root: HTMLElement) {
   });
   flareScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flareMat));
 
-  // --- TERRAIN ---
-  const tGeo = new THREE.PlaneGeometry(WORLD * 2, WORLD * 2, SEGS, SEGS);
-  tGeo.rotateX(-Math.PI / 2);
-  const tPos = tGeo.attributes.position as THREE.BufferAttribute;
-  const colors = new Float32Array(tPos.count * 3);
-  const sand = new THREE.Color("#c4b48a");
-  const grass = new THREE.Color("#2f6b3c");
-  const rock = new THREE.Color("#6d655c");
-  const snow = new THREE.Color("#e7eef4");
-  const wet = new THREE.Color("#1a3338");
-  for (let i = 0; i < tPos.count; i++) {
-    const x = tPos.getX(i);
-    const z = tPos.getZ(i);
-    const h = heightAt(x, z);
-    tPos.setY(i, h);
-    const s = slopeAt(x, z);
-    const col = wet.clone();
-    if (h > 1.2) col.lerp(sand, smooth(h / 8));
-    if (h > 6) col.lerp(grass, smooth((h - 6) / 18) * (1 - smooth((s - 0.18) / 0.45)));
-    if (s > 0.22) col.lerp(rock, smooth((s - 0.22) / 0.38));
-    if (h > 210) col.lerp(snow, smooth((h - 210) / 50));
-    colors[i * 3] = col.r;
-    colors[i * 3 + 1] = col.g;
-    colors[i * 3 + 2] = col.b;
-  }
-  tGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  tGeo.computeVertexNormals();
   const detailTex = makeTerrainDetail(renderer);
-  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 });
-  terrainMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uDetail = { value: detailTex };
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;")
-      .replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * normal);",
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nuniform sampler2D uDetail;")
-      .replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-        float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-        float rockM = smoothstep(0.32, 0.7, slope);
-        float snowM = smoothstep(210.0, 270.0, vWPos.y) * (1.0 - smoothstep(0.5, 0.85, slope));
-        float grassM = smoothstep(4.0, 16.0, vWPos.y) * (1.0 - smoothstep(40.0, 95.0, vWPos.y)) * (1.0 - rockM);
-        float sandM = (1.0 - smoothstep(0.3, 7.0, vWPos.y)) * (1.0 - rockM);
-        vec3 alb = diffuseColor.rgb;
-        alb = mix(alb, vec3(0.40, 0.37, 0.34), rockM * 0.85);
-        alb = mix(alb, vec3(0.36, 0.5, 0.3), grassM * 0.65);
-        alb = mix(alb, vec3(0.68, 0.6, 0.44), sandM * 0.5);
-        alb = mix(alb, vec3(0.93, 0.95, 0.97), snowM);
-        float grit = texture2D(uDetail, vWPos.xz * 0.02).r;
-        alb *= 0.95 + 0.07 * grit;
-        diffuseColor.rgb = alb;
-        float b = texture2D(uDetail, vWPos.xz * 0.035).r;
-        vec3 nW = normalize(vWNorm + vec3(dFdx(b), 0.0, dFdy(b)) * 0.65);
-        normal = normalize(mat3(viewMatrix) * nW);`,
-      );
-  };
-  const terrain = new THREE.Mesh(tGeo, terrainMat);
-  terrain.receiveShadow = true;
-  scene.add(terrain);
+  const chunks = new ChunkWorld(detailTex);
+  scene.add(chunks.group);
+  chunks.update(280, 360);
+  for (let i = 0; i < 30; i++) chunks.update(280, 360);
+  const grade = new Grade(renderer);
 
   const cloudTex = (() => {
     const c = document.createElement("canvas");
@@ -689,6 +582,9 @@ export function mountStratos(root: HTMLElement) {
     g: 1,
     alive: true,
     crashT: 0,
+    gear: false,
+    onGround: false,
+    sink: 0,
     mouse: false,
   };
 
@@ -1036,6 +932,7 @@ export function mountStratos(root: HTMLElement) {
         applyTOD();
       }
       if (e.code === "KeyM") settings.muted = !settings.muted;
+      if (e.code === "KeyG") state.gear = !state.gear;
       if (e.code === "KeyR") respawn();
     } else held.delete(e.code);
   };
@@ -1132,19 +1029,43 @@ export function mountStratos(root: HTMLElement) {
     else state.ab = Math.min(1, state.ab + dt * 0.07);
     const throttle = input.burner && state.ab > 0.02 ? 1 : input.brake ? 0.12 : 0.58;
     const climb = Math.sin(state.pitch);
-    const thrust = throttle * 90;
-    const drag = state.speed * 0.045 + state.speed * state.speed * 0.00009;
-    state.speed += (thrust - drag - climb * 18) * dt;
-    state.speed = Math.max(55, Math.min(520, state.speed));
+    const thrust = throttle * (state.onGround ? 70 : 92);
+    const drag = state.speed * (state.onGround ? 0.12 : 0.04) + state.speed * state.speed * 0.00009;
+    const prevY = state.pos.y;
+    state.speed += (thrust - drag - (state.onGround ? 0 : climb * 22)) * dt;
+    if (!state.onGround && state.speed < 78) {
+      state.pitch += (-0.28 - state.pitch) * Math.min(1, dt * 1.4);
+      if (state.messageT < 0.15) say("STALL");
+    }
+    state.speed = Math.max(state.onGround ? 0 : 32, Math.min(520, state.speed));
 
     craft.rotation.set(state.pitch, state.yaw, state.roll);
     craft.updateMatrixWorld();
     forward.set(0, 0, -1).applyQuaternion(craft.quaternion);
     state.pos.addScaledVector(forward, state.speed * dt);
     const ground = heightAt(state.pos.x, state.pos.z);
+    state.sink = (prevY - state.pos.y) / Math.max(dt, 0.001);
     const agl = state.pos.y - Math.max(ground, 0);
-    if (state.pos.y < ground + 2.4) crash();
-    if (ground < 1 && state.pos.y < 1.3) crash();
+    if (agl < 40 && state.speed < 150 && !input.burner) state.gear = true;
+    if (agl > 55 && state.speed > 90) state.gear = false;
+    if (state.onGround) {
+      state.pos.y = ground + 1.65;
+      state.pitch *= 1 - Math.min(1, dt * 4);
+      state.yaw += input.yawI * dt * (1.1 - Math.min(state.speed, 90) / 120);
+      if (state.speed > 78 && input.pitchI > 0.25) {
+        state.onGround = false;
+        state.pos.y += 0.6;
+        say("ROTATE");
+      }
+    } else if (agl < 2.4 && state.gear && slopeAt(state.pos.x, state.pos.z) < 0.42) {
+      if (state.sink > 26) crash();
+      else {
+        state.onGround = true;
+        state.pos.y = ground + 1.65;
+        say(state.sink > 12 ? "FIRM" : "GREASED");
+        audio.chime();
+      }
+    } else if (state.pos.y < ground + 2.2 || (ground < 1 && state.pos.y < 1.2)) crash();
 
     state.g = 1 + Math.abs(state.rollVel) * state.speed * 0.004 + Math.abs(state.pitchVel) * state.speed * 0.003;
 
@@ -1252,7 +1173,7 @@ export function mountStratos(root: HTMLElement) {
     if (t.storm && Math.random() < dt * 1.5) hemi.intensity = 1.6;
     skyMat.uniforms.time.value = time;
     skyMat.uniforms.clouds.value = settings.clouds ? 1 : 0;
-    clouds.visible = settings.clouds;
+    clouds.visible = false;
     oceanMat.uniforms.time.value = time;
     oceanMat.uniforms.reflAmt.value = settings.refl ? 0.5 : 0.12;
 
@@ -1404,19 +1325,29 @@ export function mountStratos(root: HTMLElement) {
       ocean.visible = true;
     }
 
-    renderer.render(scene, camera);
-    flareMat.uniforms.glow.value = settings.glow ? 1 : 0;
-    flareMat.uniforms.lens.value = settings.lens ? 1 : 0;
     sunProj.copy(camera.position).addScaledVector(sunDir, 4000);
     sunProj.project(camera);
     (flareMat.uniforms.sunUV.value as THREE.Vector2).set(sunProj.x * 0.5 + 0.5, sunProj.y * 0.5 + 0.5);
-    if (settings.glow || settings.lens) {
-      renderer.autoClear = false;
-      renderer.render(flareScene, flareCam);
-      renderer.autoClear = true;
-    }
+    const machNow = state.speed / 295;
+    const sunOnScreen = sunProj.x > -0.35 && sunProj.x < 0.35 && sunProj.y > -0.35 && sunProj.y < 0.55;
+    const flareAmt = settings.lens && (sunOnScreen || burn || machNow > 1) ? (burn || machNow > 1 ? 1 : 0.45) : 0;
+    grade.resize(Math.max(2, Math.floor(w * pr)), Math.max(2, Math.floor(h * pr)));
+    grade.present(renderer, scene, camera, {
+      exposure: t.exposure,
+      sunUV: flareMat.uniforms.sunUV.value as THREE.Vector2,
+      sun: t.sun,
+      glow: settings.glow,
+      flare: flareAmt,
+    });
 
-    audio.update(state.speed, burn, settings.muted || state.mode === "menu", state.boom);
+    ocean.position.x = camera.position.x;
+    ocean.position.z = camera.position.z;
+    chunks.update(state.pos.x, state.pos.z);
+    const mistAmt = cloudDensity(camera.position.x, camera.position.y, camera.position.z, time);
+    const mistEl = root.querySelector<HTMLElement>("#mist");
+    if (mistEl) mistEl.style.opacity = settings.clouds ? String(Math.min(0.65, mistAmt)) : "0";
+    if (mistAmt > 0.4 && state.mode !== "menu") state.roll += Math.sin(time * 17) * 0.015;
+    audio.update(state.speed, burn, settings.muted || state.mode === "menu", state.boom, t.storm > 0, mistAmt);
 
     const knots = state.speed * 1.944;
     const set = (id: string, text: string) => {
@@ -1440,7 +1371,11 @@ export function mountStratos(root: HTMLElement) {
     banner.textContent = state.messageT > 0 ? state.message : "";
     banner.classList.toggle("show", state.messageT > 0);
     const fpsEl = root.querySelector("#fps");
-    if (fpsEl) fpsEl.textContent = `${fps} FPS · auto ${fps < 40 ? "low" : "high"}`;
+    if (fpsEl) fpsEl.textContent = `${fps} FPS · ${chunks.count} chunks`;
+    const phase = root.querySelector("#phase");
+    if (phase) phase.textContent = state.onGround ? "GND" : "AIR";
+    const gearEl = root.querySelector("#gear");
+    if (gearEl) gearEl.textContent = state.gear ? "GEAR DOWN" : "GEAR UP";
     if (treeInst.length) {
       const n = settings.trees ? treeInst[0].userData.full : Math.floor(treeInst[0].userData.full * 0.35);
       for (const inst of treeInst) inst.count = n;
@@ -1624,7 +1559,10 @@ export function mountStratos(root: HTMLElement) {
     const meshes: THREE.Mesh[] = [];
     src.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) meshes.push(m);
+      if (m.isMesh) {
+        meshes.push(m);
+        if (meshes.length === 1) chunks.setPine(m.geometry, m.material as THREE.Material);
+      }
     });
     const spots: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
@@ -1633,6 +1571,8 @@ export function mountStratos(root: HTMLElement) {
       const cz = (hash(c, 17) * 2 - 1) * WORLD * 0.82;
       const base = heightAt(cx, cz);
       if (base < 7 || base > 88 || slopeAt(cx, cz) > 0.4) continue;
+      const biome = biomeAt(cx, cz);
+      if (biome === "Salt Flats" || biome === "Coastal Megacity") continue;
       if (Math.abs(cx - 280) < 300 && cz > 70 && cz < 430 && base < 16) continue;
       const count = 8 + Math.floor(hash(c, 2) * 10);
       for (let k = 0; k < count && spots.length < 1800; k++) {
@@ -1933,14 +1873,15 @@ function makeAudio() {
     noise.start();
   }
 
-  function update(speed: number, burn: boolean, muted: boolean, boom: number) {
+  function update(speed: number, burn: boolean, muted: boolean, boom: number, storm = false, mist = 0) {
     if (!ctx || !turbine || !turbineGain || !noiseGain || !filter || !master) return;
     master.gain.value = muted ? 0 : 0.22;
     const mach = speed / 295;
-    turbine.frequency.setTargetAtTime(70 + mach * 140 + (burn ? 40 : 0), ctx.currentTime, 0.05);
-    filter.frequency.setTargetAtTime(burn ? 900 : 380 + mach * 200, ctx.currentTime, 0.08);
-    turbineGain.gain.setTargetAtTime(muted ? 0 : 0.08 + mach * 0.08, ctx.currentTime, 0.05);
-    noiseGain.gain.setTargetAtTime(muted ? 0 : burn ? 0.16 : 0.04 + mach * 0.04, ctx.currentTime, 0.05);
+    const muff = mist > 0.35 ? 0.55 : 1;
+    turbine.frequency.setTargetAtTime((70 + mach * 140 + (burn ? 40 : 0)) * muff, ctx.currentTime, 0.05);
+    filter.frequency.setTargetAtTime((burn ? 900 : 380 + mach * 220) * muff, ctx.currentTime, 0.08);
+    turbineGain.gain.setTargetAtTime(muted ? 0 : (0.07 + mach * 0.07) * muff, ctx.currentTime, 0.05);
+    noiseGain.gain.setTargetAtTime(muted ? 0 : (burn ? 0.16 : 0.035 + mach * 0.05) * (storm ? 1.4 : 1), ctx.currentTime, 0.05);
     if (boom > 0.85 && !muted) blip(48, 0.25, "sine", 0.4);
   }
 
@@ -1961,8 +1902,8 @@ function makeAudio() {
 
   return {
     unlock,
-    update: (speed: number, burn: boolean, muted: boolean, boom: number) => {
-      update(speed, burn, muted, boom);
+    update: (speed: number, burn: boolean, muted: boolean, boom: number, storm = false, mist = 0) => {
+      update(speed, burn, muted, boom, storm, mist);
       if (boom > 0.9 && performance.now() - lastBoom > 400) {
         lastBoom = performance.now();
       }
