@@ -80,60 +80,32 @@ export function biomeAt(x: number, z: number): Biome {
   return BIOMES[biomeIndex(x, z)];
 }
 
-function legacyHeight(x: number, z: number) {
-  const warp = vnoise(x * 0.00032, z * 0.00032);
-  const warp2 = vnoise(x * 0.00032 + 5.1, z * 0.00032 - 2.4);
-  const wx = x * 0.0028 + warp * 1.4;
-  const wz = z * 0.0028 + warp2 * 1.4;
-  let n = Math.pow(Math.max(0, ridged(wx, wz)), 1.85);
-  const r = Math.hypot(x, z) / 1690;
-  let mask = smooth(1.04 - r);
-  mask = Math.max(mask, Math.exp(-((x + 820) ** 2 + (z - 480) ** 2) / (300 * 300)) * 0.88);
-  let h = (n * 1.45 - 0.06) * mask * 290;
-  const gorge = Math.abs(vnoise(x * 0.0024 + 19, z * 0.0024) * 2 - 1);
-  if (gorge < 0.07 && h > 24) h *= 0.15 + (gorge / 0.07) * 0.85;
-  const shore = (x0: number, x1: number, z0: number, z1: number) =>
-    smooth((x - x0) / 36) * (1 - smooth((x - x1) / 36)) * smooth((z - z0) / 28) * (1 - smooth((z - z1) / 28));
-  const pad = Math.max(shore(120, 500, 310, 410), shore(120, 500, 90, 220));
-  if (pad > 0.02) h = h * (1 - pad) + 4 * pad;
-  const across = Math.exp(-((z - 268) ** 2) / (32 * 32));
-  const along = smooth((x - 20) / 30) * (1 - smooth((x - 540) / 50));
-  h *= 1 - across * along * 0.985;
-  const runway = Math.exp(-((x - 190) ** 2) / (28 * 28)) * smooth((z - 280) / 20) * (1 - smooth((z - 470) / 20));
-  if (runway > 0.2) h = h * (1 - runway) + 3.4 * runway;
-  return h;
+// Signed elevation keeps the seabed below the waves. Flight uses sea level.
+export function elevation(x: number, z: number) {
+  const u = x + 205 * (vnoise(x / 490 + 11, z / 490) - 0.5);
+  const v = z + 185 * (vnoise(x / 510, z / 510 - 5) - 0.5);
+  const shelf = vnoise(u / 970 + 3.7, v / 970 - 2.2);
+  const relief = ridged((u + v * 0.32) / 640, (v - u * 0.32) / 880);
+  const detail = vnoise(u / 105, v / 105) - 0.5;
+  // Two broken mountain chains frame a sheltered basin and an outlet to sea.
+  const radius = Math.hypot((u - 220) / 920, (v - 180) / 800);
+  const rim = Math.exp(-((radius - 1.23) ** 2) * 5.5);
+  const inlet = smooth((v - 350) / 650) * (1 - smooth(Math.abs(u - 240) / 460));
+  const land = shelf * 0.84 + rim * 0.54 - inlet * 0.65 - 0.5;
+  const coast = smooth((radius - 0.38) / 0.56);
+  const mountain = 36 + 435 * relief + 95 * shelf;
+  const islands = 54 * vnoise(u / 255 + 9, v / 230) + 12 * detail - 37;
+  const basin = islands * (1 - coast) + (land * 105 + smooth(land / 0.52) * mountain + detail * 22) * coast;
+  // Flat quays flank the channel. Blend into irregular beaches beyond the docks.
+  const dx = Math.abs(x - 320);
+  const dz = Math.abs(z - 268);
+  const harbor = (1 - smooth((dx - 193) / 83)) * (1 - smooth((dz - 170) / 77));
+  const quay = -12 + 16 * smooth((dz - 24) / 16);
+  return basin + (quay - basin) * harbor;
 }
 
-function farHeight(x: number, z: number) {
-  const warp = vnoise(x * 0.00022, z * 0.00022);
-  const wx = x * 0.0011 + warp * 3.2;
-  const wz = z * 0.0011 + vnoise(x * 0.00022 + 4, z * 0.00022) * 3.2;
-  const ridge = Math.pow(Math.max(0, ridged(wx, wz)), 1.45);
-  const i = biomeIndex(x, z);
-  const dunes = Math.abs(Math.sin(x * 0.01 + vnoise(x * 0.002, z * 0.002) * 4)) * 8;
-  let h = ridge * 160;
-  if (i === 1) h = 4 + ridge * 18;
-  else if (i === 2) h = 30 + Math.round(ridge * 7) * 12;
-  else if (i === 3) h = ridge > 0.34 ? (ridge - 0.28) * 90 : 0;
-  else if (i === 4) h = ridge * 220;
-  else if (i === 5) h = 40 + ridge * 50;
-  else if (i === 6) h = 20 + ridge * 130;
-  else if (i === 7) h = dunes + ridge * 6;
-  else if (i === 8) h = 16 + ridge * 70;
-  else if (i === 9) h = 3 + ridge * 14;
-  else h = ridge * 250;
-  const channel = Math.abs(vnoise(x * 0.0016 + i, z * 0.0016) * 2 - 1);
-  if (channel < 0.05 && h > 8 && i !== 5 && i !== 7) h *= 0.2;
-  return h;
-}
-
-/** Single elevation query for meshes, props, radar, and collision. */
 export function getTerrainHeight(x: number, z: number) {
-  const dx = (x - 200) / 1500;
-  const dz = (z - 320) / 1500;
-  const spawn = Math.exp(-(dx * dx + dz * dz));
-  const h = legacyHeight(x, z) * spawn + farHeight(x, z) * (1 - spawn);
-  return h < 0.35 ? 0 : h;
+  return Math.max(0, elevation(x, z));
 }
 
 export function slopeAt(x: number, z: number) {

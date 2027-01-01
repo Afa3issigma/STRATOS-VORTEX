@@ -37,16 +37,16 @@ function pressed(code: string) {
 const TODS = [
   {
     id: "Golden Hour",
-    elev: 0.32,
-    az: 0.9,
-    zenith: new THREE.Color("#160c2e"),
-    horizon: new THREE.Color("#f0a56a"),
-    mist: new THREE.Color("#e08a58"),
+    elev: 0.24,
+    az: 2.59,
+    zenith: new THREE.Color("#264778"),
+    horizon: new THREE.Color("#ffbd87"),
+    mist: new THREE.Color("#e7ad91"),
     sun: new THREE.Color("#fff3d8"),
     intensity: 2.15,
     storm: 0,
     night: 0,
-    fog: 0.00042,
+    fog: 0.00081,
     exposure: 0.95,
   },
   {
@@ -74,7 +74,7 @@ const TODS = [
     intensity: 2.4,
     storm: 0,
     night: 0,
-    fog: 0.00028,
+    fog: 0.00076,
     exposure: 1.05,
   },
   {
@@ -88,7 +88,7 @@ const TODS = [
     intensity: 0.28,
     storm: 0,
     night: 1,
-    fog: 0.00042,
+    fog: 0.00081,
     exposure: 0.85,
   },
 ];
@@ -105,7 +105,7 @@ export function mountStratos(root: HTMLElement) {
       <p class="sub">COASTAL INTERCEPT</p>
       <h1>STRATOS</h1>
       <p class="sub">// VORTEX</p>
-      <p class="lede">A twin-tail over fjords, a neon bay, and weather you can switch mid-flight. Models built in Lumen. The rest of the archipelago is procedural.</p>
+      <p class="lede">Thread the harbor gates, explore the outer islands, or chase drones above the bay.</p>
       <div class="modes">
         <button class="primary" id="go-free" type="button">Start</button>
         <button id="go-gates" type="button">Gate Run</button>
@@ -136,7 +136,7 @@ export function mountStratos(root: HTMLElement) {
         </div>
       </div>
       <div class="drawer" id="drawer">
-        <button type="button" data-k="refl">SSR</button>
+        <button type="button" data-k="refl">Reflections</button>
         <button type="button" data-k="clouds">Clouds</button>
         <button type="button" data-k="glow">God rays</button>
         <button type="button" data-k="lens">Flare</button>
@@ -170,6 +170,11 @@ export function mountStratos(root: HTMLElement) {
   root.append(ui);
 
   const menu = root.querySelector<HTMLElement>("#menu")!;
+  const launchButtons = root.querySelectorAll<HTMLButtonElement>(".modes button");
+  const intro = menu.querySelector<HTMLElement>(".lede")!;
+  const description = intro.textContent;
+  launchButtons.forEach((button) => { button.disabled = true; });
+  intro.textContent = "Loading aircraft and harbor…";
   const hud = root.querySelector<HTMLElement>("#hud")!;
   const banner = root.querySelector<HTMLElement>("#banner")!;
   const radar = root.querySelector<HTMLCanvasElement>("#radar")!;
@@ -205,7 +210,7 @@ export function mountStratos(root: HTMLElement) {
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 64 }).texture;
   pmrem.dispose();
   const camera = new THREE.PerspectiveCamera(70, 1, 0.35, 9000);
   const reflCam = new THREE.PerspectiveCamera(70, 1, 0.35, 9000);
@@ -261,27 +266,23 @@ export function mountStratos(root: HTMLElement) {
       void main() {
         vec3 dir = normalize(vDir - cameraPosition);
         float h = dir.y;
-        vec3 rose = vec3(0.55, 0.28, 0.34);
-        float h1 = smoothstep(-0.12, 0.22, h);
-        float h2 = smoothstep(0.08, 0.78, h);
-        vec3 col = mix(horizon, rose, h1);
-        col = mix(col, zenith, h2);
-        if (clouds > 0.5 && h > 0.02) {
-          for (int i = 0; i < 5; i++) {
-            float alt = 190.0 + float(i) * 70.0;
-            float dist = (alt - cameraPosition.y) / h;
-            if (dist > 30.0 && dist < 7000.0) {
-              vec3 p = cameraPosition + dir * dist;
-              float n = fbm(p.xz * 0.0017 + vec2(time * 0.006, float(i) * 3.1));
-              float d = smoothstep(0.46, 0.78, n) * smoothstep(0.02, 0.2, h);
-              vec3 shade = mix(vec3(0.38, 0.46, 0.58), vec3(1.0, 0.82, 0.58), smoothstep(0.15, 0.7, h));
-              col = mix(col, shade, d * 0.62);
-            }
-          }
+        float daylight = smoothstep(-0.14,0.12,sunDir.y);
+        float facing = max(0.0,dot(dir,sunDir));
+        vec3 haze = horizon * (0.63 + 0.42 * facing);
+        vec3 col = mix(haze, zenith, 1.0 - exp(-max(h,0.0) * 3.4));
+        if (clouds > 0.5 && h > 0.015) {
+          vec2 p = dir.xz / (h + 0.065) * vec2(1.1, 2.2)
+            + cameraPosition.xz * 0.0007 + vec2(time * 0.009, 8.3);
+          float n = fbm(p);
+          float cover = smoothstep(0.5 - storm * 0.19,0.72,n);
+          float edge = smoothstep(0.41,0.57,n) * (1.0 - cover);
+          vec3 shade = mix(zenith, haze, 0.65) * (1.12 - 0.46 * cover) + sunColor * daylight * (0.34 - 0.26 * storm);
+          shade += sunColor * daylight * (0.32 + 1.45 * pow(facing,6.0)) * edge;
+          col = mix(col,shade,(cover + edge * 0.64) * smoothstep(0.02,0.18,h));
         }
         float mu = max(dot(dir, normalize(sunDir)), 0.0);
-        col += sunColor * pow(mu, 2800.0) * 4.0;
-        col += sunColor * pow(mu, 48.0) * 0.06;
+        col += sunColor * (smoothstep(0.99978,0.99986,mu) * 6.0 + pow(mu, 380.0) * 0.75) * daylight;
+        col += sunColor * pow(mu, 14.0) * 0.32 * daylight;
         col = mix(col, col * vec3(0.45, 0.5, 0.58), storm * 0.65);
         gl_FragColor = vec4(col, 1.0);
       }`,
@@ -330,10 +331,9 @@ export function mountStratos(root: HTMLElement) {
         wave(normalize(vec2(-0.85, 0.25)), 0.07 * amp, 0.18, 1.8, h, dx, dz, xz);
         wave(normalize(vec2(0.4, 0.15)), 0.04 * amp, 0.27, 2.1, h, dx, dz, xz);
         wave(normalize(vec2(-0.1, 0.55)), 0.025 * amp, 0.4, 2.4, h, dx, dz, xz);
-        vec3 p = position + vec3(dx * 0.35, h, dz * 0.35);
-        vec4 w = modelMatrix * vec4(p, 1.0);
-        vWorld = w.xyz;
-        vNormal = normalize(mat3(modelMatrix) * vec3(-dx, 1.0, -dz));
+        vWorld = vec3(xz.x, h * 0.42, xz.y);
+        vNormal = normalize(vec3(-dx, 1.0, -dz));
+        vec4 w = vec4(vWorld, 1.0);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
@@ -355,28 +355,25 @@ export function mountStratos(root: HTMLElement) {
         return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), u.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), u.x), u.y);
       }
       void main() {
-        vec3 n = normalize(vNormal);
-        vec3 view = normalize(cameraPosition - vWorld);
-        float fres = pow(1.0 - max(dot(n, view), 0.0), 4.5);
-        vec3 col = mix(deep, shallow, fres * 0.18 + 0.08);
-        vec3 halfv = normalize(normalize(sunDir) + view);
-        float ndh = max(dot(n, halfv), 0.0);
-        float spec = pow(ndh, 140.0);
-        col += sunColor * spec * 0.9;
-        float isle = length(vWorld.xz) / 1650.0;
-        float ring = smoothstep(0.06, 0.0, abs(isle - 0.72));
-        float bay = smoothstep(28.0, 0.0, abs(vWorld.z - 268.0));
-        bay *= smoothstep(20.0, 80.0, vWorld.x) * smoothstep(560.0, 460.0, vWorld.x);
-        col = mix(col, shallow, bay * 0.45);
-        float foam = max(ring * 0.35, bay * smoothstep(6.0, 0.5, abs(vWorld.z - 268.0)) * 0.8);
-        col = mix(col, vec3(0.78, 0.88, 0.9), foam * 0.45);
-        vec2 uv = gl_FragCoord.xy / res;
-        vec3 mirror = texture2D(refl, vec2(uv.x, 1.0 - uv.y)).rgb;
-        mirror = mix(deep, mirror, 0.72);
-        col = mix(col, mirror, fres * reflAmt);
         float dist = distance(vWorld.xz, cameraPosition.xz);
-        col = mix(col, mix(deep, horizon, 0.35), smoothstep(700.0, 2800.0, dist) * 0.55);
-        col = mix(col, col * vec3(0.55, 0.62, 0.7), storm * 0.45);
+        vec2 p = vWorld.xz;
+        vec2 ripple = vec2(noise(p * vec2(0.16,0.59) + time * 0.32),
+                           noise(p * vec2(0.42,0.21) - time * 0.24)) - 0.5;
+        vec3 n = normalize(vNormal + vec3(ripple.x,0.0,ripple.y)
+          * (0.14 + storm * 0.12) * (1.0 - smoothstep(180.0,1100.0,dist)));
+        vec3 view = normalize(cameraPosition - vWorld);
+        float fres = 0.055 + 0.88 * pow(1.0 - clamp(dot(n,view),0.0,1.0),4.0);
+        float sun = smoothstep(-0.12,0.16,sunDir.y);
+        float shelf = noise(p * 0.006 + ripple * 0.05);
+        vec3 col = mix(deep, shallow, 0.13 + 0.73 * shelf * shelf) * (0.15 + 0.85 * sun);
+        vec2 uv = gl_FragCoord.xy / res;
+        vec2 reflected = vec2(uv.x,1.0-uv.y) + n.xz * 0.085;
+        vec3 mirror = mix(horizon * 0.64, texture2D(refl,clamp(reflected,0.001,0.999)).rgb, reflAmt);
+        col = mix(col,mirror,fres);
+        float glint = clamp(dot(reflect(-view,n),sunDir),0.0,1.0);
+        col += sunColor * sun * (pow(glint,340.0)*2.4 + pow(glint,32.0)*0.16);
+        col = mix(col,horizon * 0.72,smoothstep(530.0,2300.0,dist));
+        col *= 1.0 - storm * 0.45;
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -385,43 +382,7 @@ export function mountStratos(root: HTMLElement) {
   ocean.position.y = 0;
   scene.add(ocean);
 
-  const flareScene = new THREE.Scene();
-  const flareMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      sunUV: { value: new THREE.Vector2(0.5, 0.5) },
-      color: { value: new THREE.Color("#ffe0b0") },
-      glow: { value: 1 },
-      lens: { value: 1 },
-      res: { value: new THREE.Vector2(1, 1) },
-    },
-    vertexShader: `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-    fragmentShader: `
-      uniform vec2 sunUV;
-      uniform vec3 color;
-      uniform float glow;
-      uniform float lens;
-      uniform vec2 res;
-      void main() {
-        vec2 uv = gl_FragCoord.xy / res;
-        vec2 d = uv - sunUV;
-        d.x *= res.x / res.y;
-        float r = length(d);
-        float g = pow(max(0.0, 1.0 - r * 2.2), 2.0) * glow;
-        float ang = atan(d.y, d.x);
-        float shafts = pow(max(sin(ang * 6.0), 0.0), 8.0) * exp(-r * 1.2);
-        shafts += pow(max(sin(ang * 14.0 + 1.1), 0.0), 12.0) * exp(-r * 1.9);
-        shafts *= glow * smoothstep(1.15, 0.02, r);
-        float streak = exp(-abs(d.y) * 46.0) * exp(-d.x * d.x * 0.7) * lens;
-        float a = (g * 0.7 + shafts * 0.42 + streak * 0.75);
-        if (sunUV.x < -0.2 || sunUV.x > 1.2 || sunUV.y < -0.2 || sunUV.y > 1.2) a = 0.0;
-        gl_FragColor = vec4(color, a);
-      }`,
-  });
-  flareScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flareMat));
+  const sunUV = new THREE.Vector2();
 
   const surfaces = makeSurfaces(renderer.capabilities.getMaxAnisotropy());
   const chunks = new ChunkWorld(surfaces);
@@ -429,107 +390,6 @@ export function mountStratos(root: HTMLElement) {
   chunks.update(280, 360);
   for (let i = 0; i < 30; i++) chunks.update(280, 360);
   const grade = new Grade();
-
-  const cloudTex = (() => {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 256;
-    const g = c.getContext("2d");
-    const img = g ? g.createImageData(256, 256) : null;
-    const hv = (ix: number, iz: number) => {
-      let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263);
-      n = Math.imul(n ^ (n >>> 13), 1274126177);
-      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-    };
-    const vn = (x: number, z: number) => {
-      const ix = Math.floor(x);
-      const iz = Math.floor(z);
-      const fx = x - ix;
-      const fz = z - iz;
-      const ux = fx * fx * (3 - 2 * fx);
-      const uz = fz * fz * (3 - 2 * fz);
-      const a = hv(ix, iz);
-      const b = hv(ix + 1, iz);
-      const c0 = hv(ix, iz + 1);
-      const d = hv(ix + 1, iz + 1);
-      return a + (b - a) * ux + (c0 - a) * uz + (a - b - c0 + d) * ux * uz;
-    };
-    if (g && img) {
-      for (let y = 0; y < 256; y++) {
-        for (let x = 0; x < 256; x++) {
-          const nx = x / 256;
-          const ny = y / 256;
-          let n = 0;
-          let a = 0.55;
-          let f = 2.2;
-          for (let o = 0; o < 5; o++) {
-            n += a * vn(nx * f + o, ny * f);
-            a *= 0.5;
-            f *= 2.05;
-          }
-          const r = Math.hypot(nx - 0.5, ny - 0.5);
-          const alpha = Math.min(1, Math.max(0, (n - 0.38) / 0.32)) * Math.min(1, Math.max(0, (0.48 - r) / 0.2));
-          const i = (y * 256 + x) * 4;
-          img.data[i] = 255;
-          img.data[i + 1] = 255;
-          img.data[i + 2] = 255;
-          img.data[i + 3] = Math.floor(alpha * 255);
-        }
-      }
-      g.putImageData(img, 0, 0);
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  })();
-  const cloudMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { map: { value: cloudTex }, sunDir: { value: sunDir } },
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vWorld;
-      void main() {
-        vUv = uv;
-        float sx = length(instanceMatrix[0].xyz);
-        float sy = length(instanceMatrix[1].xyz);
-        vec3 center = instanceMatrix[3].xyz;
-        vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-        vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-        vec3 world = center + camRight * position.x * sx + camUp * position.y * sy;
-        vWorld = world;
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-      }`,
-    fragmentShader: `
-      uniform sampler2D map;
-      uniform vec3 sunDir;
-      varying vec2 vUv;
-      varying vec3 vWorld;
-      void main() {
-        float a = texture2D(map, vUv).a;
-        if (a < 0.03) discard;
-        float lift = pow(max(normalize(sunDir).y, 0.0), 0.45);
-        vec3 warm = vec3(1.0, 0.84, 0.62);
-        vec3 cool = vec3(0.42, 0.50, 0.62);
-        vec3 col = mix(cool, warm, vUv.y * (0.35 + 0.65 * lift));
-        float dist = distance(vWorld, cameraPosition);
-        float fade = 1.0 - smoothstep(1100.0, 3200.0, dist);
-        gl_FragColor = vec4(col, a * 0.78 * fade);
-      }`,
-  });
-  const clouds = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), cloudMat, 96);
-  const cloudDummy = new THREE.Object3D();
-  for (let i = 0; i < 96; i++) {
-    const a = hash(i, 3) * Math.PI * 2;
-    const rad = 80 + hash(i, 9) * 1400;
-    cloudDummy.position.set(Math.cos(a) * rad, 170 + hash(i, 4) * 280, Math.sin(a) * rad);
-    const s = 90 + hash(i, 5) * 180;
-    cloudDummy.scale.set(s, s * (0.55 + hash(i, 6) * 0.35), 1);
-    cloudDummy.updateMatrix();
-    clouds.setMatrixAt(i, cloudDummy.matrix);
-  }
-  clouds.frustumCulled = false;
-  scene.add(clouds);
 
   const loader = new GLTFLoader();
   const emissives: THREE.MeshStandardMaterial[] = [];
@@ -593,18 +453,18 @@ export function mountStratos(root: HTMLElement) {
 
   const gates: THREE.Mesh[] = [];
   const gatePos = [
-    [280, 120, 200],
-    [280, 70, 40],
-    [280, 26, -40],
-    [160, 36, -40],
-    [40, 70, -120],
-    [-120, 110, -40],
-    [-40, 48, 80],
-    [80, 20, 200],
-    [200, 22, 280],
-    [340, 80, 120],
-    [400, 120, -20],
-    [300, 90, -160],
+    [280, 150, 200],
+    [280, 100, 40],
+    [254, 68, -108],
+    [118, 78, -210],
+    [-66, 90, -196],
+    [-184, 104, -37],
+    [-140, 74, 145],
+    [28, 42, 246],
+    [200, 55, 268],
+    [340, 155, 120],
+    [538, 152, 153],
+    [556, 154, 408],
   ];
   const gateMat = new THREE.MeshBasicMaterial({
     color: 0x3ddcff,
@@ -614,14 +474,17 @@ export function mountStratos(root: HTMLElement) {
     depthWrite: false,
   });
   const gateMatNext = gateMat.clone();
-  gateMatNext.color.set(0xe4a15a);
+  gateMatNext.blending = THREE.NormalBlending;
+  gateMatNext.opacity = 1;
+  gateMatNext.color.setRGB(3.4, 0.43, 0.035);
   for (let i = 0; i < gatePos.length; i++) {
-    const g = new THREE.Mesh(new THREE.TorusGeometry(16, 0.45, 8, 28), i === 0 ? gateMatNext : gateMat);
+    const g = new THREE.Mesh(new THREE.TorusGeometry(16, 0.88, 8, 28), i === 0 ? gateMatNext : gateMat);
     const p = gatePos[i];
     const ground = heightAt(p[0], p[2]);
     g.position.set(p[0], Math.max(p[1], ground + 24), p[2]);
-    const n = gatePos[i + 1] || [p[0], p[1], p[2] - 80];
-    g.lookAt(n[0], g.position.y, n[2]);
+    const prev = gatePos[i - 1] ?? [280, 175, 430];
+    const next = gatePos[(i + 1) % gatePos.length];
+    g.lookAt(p[0] + next[0] - prev[0], g.position.y, p[2] + next[2] - prev[2]);
     g.visible = false;
     scene.add(g);
     gates.push(g);
@@ -769,9 +632,9 @@ export function mountStratos(root: HTMLElement) {
 
   function respawn() {
     const ground = heightAt(280, 430);
-    state.pos.set(280, Math.max(ground + 70, 175), 430);
+    state.pos.set(280, state.mode === "gates" ? 150 : Math.max(ground + 70, 175), 430);
     state.yaw = 0;
-    state.pitch = 0.02;
+    state.pitch = state.mode === "gates" ? 0 : 0.02;
     state.roll = 0;
     state.rollVel = 0;
     state.pitchVel = 0;
@@ -828,6 +691,7 @@ export function mountStratos(root: HTMLElement) {
     sun.position.copy(sunDir).multiplyScalar(2000);
     sun.color.copy(t.sun);
     sun.intensity = t.intensity;
+    scene.environmentIntensity = 0.38 - 0.29 * t.night;
     hemi.intensity = 0.35 + (1 - t.night) * 0.35;
     renderer.toneMappingExposure = t.exposure;
     (skyMat.uniforms.zenith.value as THREE.Color).copy(t.zenith);
@@ -837,7 +701,6 @@ export function mountStratos(root: HTMLElement) {
     (oceanMat.uniforms.sunColor.value as THREE.Color).copy(t.sun);
     (oceanMat.uniforms.horizon.value as THREE.Color).copy(t.horizon);
     oceanMat.uniforms.storm.value = t.storm;
-    (flareMat.uniforms.color.value as THREE.Color).copy(t.sun);
     scene.fog = new THREE.FogExp2(t.mist.getHex(), t.fog);
     const night = 1 + t.night * 2.8;
     for (const m of emissives) m.emissiveIntensity = (m.userData.baseEm as number) * night * (t.storm ? 0.65 : 1);
@@ -849,6 +712,7 @@ export function mountStratos(root: HTMLElement) {
   function highlightGate() {
     gates.forEach((gate, i) => {
       gate.material = i === state.gate ? gateMatNext : gateMat;
+      gate.visible = state.mode === "gates" && (i - state.gate + gates.length) % gates.length < 3;
     });
   }
 
@@ -860,7 +724,6 @@ export function mountStratos(root: HTMLElement) {
     menu.classList.toggle("hidden", mode !== "menu");
     hud.classList.toggle("hidden", mode === "menu");
     course.hidden = mode !== "gates";
-    for (const gate of gates) gate.visible = mode === "gates";
     highlightGate();
     const label = mode === "gates" ? "Gate Run" : mode === "intercept" ? "Intercept" : "Free Flight";
     const ml = root.querySelector("#mode-label");
@@ -870,7 +733,7 @@ export function mountStratos(root: HTMLElement) {
       respawn();
       say(label.toUpperCase());
     } else {
-      state.speed = 0;
+      respawn();
     }
   }
 
@@ -1146,7 +1009,7 @@ export function mountStratos(root: HTMLElement) {
       }
     }
     const lockEl = root.querySelector("#lock");
-    if (lockEl) lockEl.textContent = lockName;
+    if (lockEl) lockEl.textContent = state.mode === "intercept" ? lockName : biomeAt(state.pos.x, state.pos.z);
 
     if (input.fireEdge) fire();
     for (const m of missiles) {
@@ -1189,12 +1052,11 @@ export function mountStratos(root: HTMLElement) {
 
   function render(dt: number, time: number) {
     const t = TODS[state.tod];
-    if (t.storm && Math.random() < dt * 1.5) hemi.intensity = 1.6;
+    hemi.intensity = 0.28 + (1 - t.night) * 0.55 + t.storm * Math.pow(Math.max(0, Math.sin(time * 0.78)), 320);
     skyMat.uniforms.time.value = time;
     skyMat.uniforms.clouds.value = settings.clouds ? 1 : 0;
-    clouds.visible = false;
     oceanMat.uniforms.time.value = time;
-    oceanMat.uniforms.reflAmt.value = settings.refl ? 0.5 : 0.12;
+    oceanMat.uniforms.reflAmt.value = settings.refl && fps > 36 ? 0.78 : 0;
 
     craft.position.copy(state.pos);
     craft.rotation.set(state.pitch, state.yaw, state.roll);
@@ -1295,8 +1157,13 @@ export function mountStratos(root: HTMLElement) {
     }
 
     const follow = 28 + Math.min(state.speed, 360) * 0.035;
-    craft.visible = state.camMode !== 1;
-    if (state.camMode === 1) {
+    craft.visible = state.mode === "menu" || state.camMode !== 1;
+    if (state.mode === "menu") {
+      const angle = 0.82 + 0.32 * Math.sin(time * 0.14);
+      camera.position.set(280 + 34 * Math.sin(angle), state.pos.y + 10, 430 + 34 * Math.cos(angle));
+      camera.up.set(0, 1, 0);
+      camera.lookAt(tmp.copy(state.pos).addScaledVector(right,-8));
+    } else if (state.camMode === 1) {
       desired.copy(state.pos).addScaledVector(forward, 2.4).addScaledVector(upV, 0.85);
       camera.position.copy(desired);
       camera.quaternion.copy(craft.quaternion);
@@ -1324,14 +1191,17 @@ export function mountStratos(root: HTMLElement) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     oceanMat.uniforms.res.value.set(w * pr, h * pr);
-    flareMat.uniforms.res.value.set(w * pr, h * pr);
+    camera.updateMatrixWorld();
+    ocean.position.x = Math.round(camera.position.x / 87.5) * 87.5;
+    ocean.position.z = Math.round(camera.position.z / 87.5) * 87.5;
 
     if (settings.refl && fps > 36) {
       reflCam.position.copy(camera.position);
       reflCam.position.y *= -1;
       const look = camera.position.clone().add(camera.getWorldDirection(tmp));
       look.y *= -1;
-      reflCam.up.set(0, -1, 0);
+      reflCam.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      reflCam.up.set(-reflCam.up.x, reflCam.up.y, -reflCam.up.z);
       reflCam.lookAt(look);
       reflCam.fov = camera.fov;
       reflCam.aspect = camera.aspect;
@@ -1348,21 +1218,19 @@ export function mountStratos(root: HTMLElement) {
 
     sunProj.copy(camera.position).addScaledVector(sunDir, 4000);
     sunProj.project(camera);
-    (flareMat.uniforms.sunUV.value as THREE.Vector2).set(sunProj.x * 0.5 + 0.5, sunProj.y * 0.5 + 0.5);
-    const machNow = state.speed / 295;
-    const sunOnScreen = sunProj.x > -0.35 && sunProj.x < 0.35 && sunProj.y > -0.35 && sunProj.y < 0.55;
-    const flareAmt = settings.lens && (sunOnScreen || burn || machNow > 1) ? (burn || machNow > 1 ? 1 : 0.45) : 0;
+    sunUV.set(sunProj.x * 0.5 + 0.5, sunProj.y * 0.5 + 0.5);
+    const sunOnScreen = sunProj.z < 1 && sunProj.x > -0.35 && sunProj.x < 0.35 && sunProj.y > -0.35 && sunProj.y < 0.55;
+    const flareAmt = settings.lens && sunOnScreen ? 0.52 : 0;
     grade.resize(Math.max(2, Math.floor(w * pr)), Math.max(2, Math.floor(h * pr)));
     grade.present(renderer, scene, camera, {
       exposure: t.exposure,
-      sunUV: flareMat.uniforms.sunUV.value as THREE.Vector2,
+      sunUV,
       sun: t.sun,
       glow: settings.glow,
       flare: flareAmt,
     });
 
-    ocean.position.x = camera.position.x;
-    ocean.position.z = camera.position.z;
+
     chunks.update(state.pos.x, state.pos.z);
     const mistAmt = cloudDensity(camera.position.x, camera.position.y, camera.position.z, time);
     const mistEl = root.querySelector<HTMLElement>("#mist");
@@ -1414,7 +1282,26 @@ export function mountStratos(root: HTMLElement) {
     if (state.score > best) saveBest();
   }
 
+  // Cache a north-up relief map and rotate it under the heading marker.
+  const chart = document.createElement("canvas");
+  chart.width = chart.height = 128;
+  const chartCtx = chart.getContext("2d")!;
+  let chartX = Infinity;
+  let chartZ = Infinity;
   function drawRadar() {
+    if (state.mode === "menu") return;
+    if (Math.max(Math.abs(chartX - state.pos.x), Math.abs(chartZ - state.pos.z)) > 260) {
+      chartX = Math.round(state.pos.x / 240) * 240;
+      chartZ = Math.round(state.pos.z / 240) * 240;
+      const pixels = chartCtx.createImageData(128,128);
+      for (let i = 0; i < 128 * 128; i++) {
+        const h = heightAt(chartX + (i % 128 - 64) * 12, chartZ + ((i >> 7) - 64) * 12);
+        if (h <= 0) continue;
+        const shade = Math.min(95, h * 0.36);
+        pixels.data.set([24 + shade, 78 + shade, 85 + shade, 195], i * 4);
+      }
+      chartCtx.putImageData(pixels,0,0);
+    }
     const w = radar.width;
     const c = w / 2;
     rctx.clearRect(0, 0, w, w);
@@ -1423,6 +1310,13 @@ export function mountStratos(root: HTMLElement) {
     rctx.arc(c, c, c - 4, 0, Math.PI * 2);
     rctx.stroke();
     const scale = w / 900;
+    rctx.save();
+    rctx.clip();
+    rctx.translate(c,c);
+    rctx.rotate(state.yaw);
+    rctx.scale(scale,scale);
+    rctx.drawImage(chart, chartX - state.pos.x - 768, chartZ - state.pos.z - 768, 1536, 1536);
+    rctx.restore();
     const fx = -Math.sin(state.yaw);
     const fz = -Math.cos(state.yaw);
     const rx = Math.cos(state.yaw);
@@ -1441,7 +1335,7 @@ export function mountStratos(root: HTMLElement) {
     if (state.mode === "gates") {
       gates.forEach((g, i) => dot(g.position.x, g.position.z, i === state.gate ? "#e4a15a" : "#3ddcff", 3));
     }
-    for (const d of drones) if (d.alive) dot(d.obj.position.x, d.obj.position.z, "#e7eef4", 2.5);
+    if (state.mode !== "gates") for (const d of drones) if (d.alive) dot(d.obj.position.x, d.obj.position.z, "#e7eef4", 2.5);
     rctx.fillStyle = "#3ddcff";
     rctx.beginPath();
     rctx.moveTo(c, c - 6);
@@ -1572,9 +1466,18 @@ export function mountStratos(root: HTMLElement) {
     bridgeG.scene.position.set(280, 0, 268);
     tagEmissive(bridgeG.scene);
     scene.add(bridgeG.scene);
+    intro.textContent = description;
+    launchButtons.forEach((button) => { button.disabled = false; });
     applyTOD();
   })().catch((err) => {
-    say("MODEL LOAD FAILED");
+    intro.textContent = "Aircraft could not load. Check your connection and reload.";
+    const retry = launchButtons[0];
+    retry.textContent = "Reload";
+    retry.disabled = false;
+    retry.addEventListener("click", (event) => {
+      event.stopImmediatePropagation();
+      window.location.reload();
+    }, { capture: true });
     console.error(err);
   });
 
@@ -1642,61 +1545,6 @@ export function mountStratos(root: HTMLElement) {
   };
 }
 
-function makeTerrainDetail(renderer: THREE.WebGLRenderer) {
-  const size = 256;
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const g = c.getContext("2d");
-  const img = g?.createImageData(size, size);
-  const hv = (ix: number, iz: number) => {
-    let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263);
-    n = Math.imul(n ^ (n >>> 13), 1274126177);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-  };
-  const vn = (x: number, z: number) => {
-    const ix = Math.floor(x);
-    const iz = Math.floor(z);
-    const fx = x - ix;
-    const fz = z - iz;
-    const ux = fx * fx * (3 - 2 * fx);
-    const uz = fz * fz * (3 - 2 * fz);
-    const a = hv(ix, iz);
-    const b = hv(ix + 1, iz);
-    const c0 = hv(ix, iz + 1);
-    const d = hv(ix + 1, iz + 1);
-    return a + (b - a) * ux + (c0 - a) * uz + (a - b - c0 + d) * ux * uz;
-  };
-  if (g && img) {
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        let n = 0;
-        let a = 0.55;
-        let f = 1.5;
-        for (let o = 0; o < 4; o++) {
-          n += a * vn((x / size) * f, (y / size) * f);
-          a *= 0.5;
-          f *= 2;
-        }
-        const v = Math.floor(118 + n * 28);
-        const i = (y * size + x) * 4;
-        img.data[i] = v;
-        img.data[i + 1] = v;
-        img.data[i + 2] = v;
-        img.data[i + 3] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.generateMipmaps = true;
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 function brushedMetal(renderer: THREE.WebGLRenderer) {
   const paint = (lines: boolean) => {
     const c = document.createElement("canvas");
@@ -1737,27 +1585,6 @@ function brushedMetal(renderer: THREE.WebGLRenderer) {
     return tex;
   };
   return { color: paint(false), rough: paint(true) };
-}
-
-function windowGrid(lit: boolean) {
-  const c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 128;
-  const g = c.getContext("2d");
-  if (!g) return new THREE.CanvasTexture(c);
-  g.fillStyle = lit ? "#05080c" : "#9aabba";
-  g.fillRect(0, 0, 64, 128);
-  for (let y = 3; y < 128; y += 9) {
-    for (let x = 2; x < 64; x += 8) {
-      const on = hash(x + (lit ? 1 : 9), y) > (lit ? 0.42 : 0.88);
-      g.fillStyle = lit ? (on ? (hash(y, x) > 0.55 ? "#ffc27a" : "#b9dcff") : "#070b10") : on ? "#e7eef4" : "#1b2834";
-      g.fillRect(x, y, 5, 6);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
 }
 
 function glowTexture(inner: string) {

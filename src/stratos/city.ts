@@ -222,6 +222,14 @@ export function buildCity(parent: THREE.Object3D, renderer: THREE.WebGLRenderer,
   for (const shore of shores) {
     const rows = shore.z1 - shore.z0 > 60 ? 3 : 2;
     const yRoad = getTerrainHeight(300, (shore.z0 + shore.z1) / 2);
+    const district = new THREE.Mesh(new THREE.BoxGeometry(380, 0.5, 124), quay);
+    district.position.set(320, yRoad - 0.21, shore.z0 > 300 ? 370 : 170);
+    parent.add(district);
+    for (let lane = 0; lane < 8; lane++) {
+      const street = new THREE.Mesh(new THREE.BoxGeometry(7, 0.1, 120), asphalt);
+      street.position.set(171 + lane * 42, yRoad + 0.05, district.position.z);
+      parent.add(street);
+    }
     const avenue = new THREE.Mesh(new THREE.BoxGeometry(360, 0.3, 10), asphalt);
     avenue.position.set(320, yRoad + 0.2, shore.z0 + 6);
     avenue.receiveShadow = true;
@@ -231,12 +239,16 @@ export function buildCity(parent: THREE.Object3D, renderer: THREE.WebGLRenderer,
         const x = 150 + c * 42 + (hash(c, r + shore.z0) - 0.5) * 6;
         const z = shore.z0 + ((r + 0.5) / rows) * (shore.z1 - shore.z0);
         if (Math.abs(x - 190) < 24 && z > 300) continue;
+        // Leave the bridge approach and the climb out of the channel clear.
+        if (Math.abs(x - 280) < 30 || (z < 210 && Math.abs(x - (454 - z * 0.95)) < 37)) continue;
         const kind = KINDS[Math.floor(hash(c + 2, r + Math.floor(shore.z0)) * KINDS.length)];
         const roll = hash(c + 5, r + 3);
         const facade = facades[roll > 0.78 ? 2 : roll > 0.42 ? 1 : 0];
         const b = makeBuilding(kind, facade, stone, crown, beaconMat);
         const y = getTerrainHeight(x, z);
         b.position.set(x, y, z);
+        b.scale.y = (0.61 + 0.4 * hash(c + 12, r + shore.z0)) * (z > 330 ? 0.76 : 1);
+        b.scale.x = b.scale.z = 0.82;
         b.rotation.y = (Math.floor(hash(c, r) * 4) * Math.PI) / 2;
         parent.add(b);
       }

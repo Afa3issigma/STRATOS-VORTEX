@@ -67,12 +67,14 @@ export class Grade {
            illum *= 0.94;
          }
          vec2 sd = (uv - sunUV) * vec2(res.x / max(res.y, 1.0), 1.0);
-         float facing = smoothstep(0.55, 0.08, length(sd));
+         float facing = 1.0 - smoothstep(0.08, 0.55, length(sd));
          hdr += sunColor * (ray / 8.0) * 0.05 * glow * facing;
-         vec3 col = aces(hdr * exposure);
+         float vignette = 1.0 - 0.27 * dot(uv - 0.5, uv - 0.5);
+         vec3 col = aces(max(hdr,vec3(0.0)) * exposure * 0.75 * vignette);
          float streak = exp(-abs(sd.y) * 90.0) * exp(-sd.x * sd.x * 3.0) * flare;
          col += sunColor * streak * 0.18;
          gl_FragColor = vec4(col, 1.0);
+         #include <colorspace_fragment>
        }`,
       {
         tScene: { value: this.sceneRT.texture },

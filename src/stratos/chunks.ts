@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { biomeAt, getTerrainHeight, hash } from "./terrain";
+import { biomeAt, elevation, hash } from "./terrain";
 
 const SIZE = 640;
 const SEGS = 64;
@@ -51,25 +51,26 @@ function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; 
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
-        float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-        float steep = smoothstep(0.1, 0.38, slope);
-        float snowM = smoothstep(340.0, 420.0, vWPos.y) * (1.0 - steep);
-        float rockM = (1.0 - snowM) * smoothstep(22.0, 55.0, vWPos.y);
-        float sandM = (1.0 - smoothstep(1.0, 7.0, vWPos.y)) * (1.0 - rockM);
-        vec3 rockCol = tri(uRock, vWPos, vWNorm, 0.055);
-        rockCol = mix(rockCol, tri(uRock, vWPos, vWNorm, 0.16), 0.4);
-        vec3 grassCol = tri(uGrass, vWPos, vWNorm, 0.09);
-        vec3 snowCol = tri(uSnow, vWPos, vWNorm, 0.07);
-        vec3 alb = mix(grassCol, rockCol, rockM);
-        alb = mix(alb, vec3(0.55, 0.48, 0.34), sandM);
-        alb = mix(alb, snowCol, snowM);
-        alb = mix(alb, alb * diffuseColor.rgb * 1.35, 0.12);
-        diffuseColor.rgb = alb;
-        float hgt = dot(rockCol, vec3(0.3, 0.5, 0.2));
-        vec3 nW = normalize(vWNorm + vec3(dFdx(hgt), 0.0, dFdy(hgt)) * 0.65);
-        normal = normalize(mat3(viewMatrix) * nW);
-        roughnessFactor = mix(0.9, 0.74, rockM);
-        roughnessFactor = mix(roughnessFactor, 0.58, snowM);
+        vec3 N = normalize(vWNorm);
+        vec2 uv = vWPos.xz;
+        float patchiness = texture2D(uGrass, uv / 410.0).g;
+        float height = vWPos.y + 24.0 * (patchiness - 0.18);
+        float steep = smoothstep(0.13, 0.44, 1.0 - N.y);
+        float rockM = max(steep, smoothstep(170.0, 330.0, height));
+        float snowM = smoothstep(285.0, 365.0, height + N.z * 32.0) * (1.0 - steep);
+        float sandM = 1.0 - smoothstep(2.0, 9.0, vWPos.y + patchiness * 7.0);
+        vec3 rock = tri(uRock, vWPos, N, 0.013);
+        rock *= 0.65 + tri(uRock, vWPos + 33.0, N, 0.069) * 2.0;
+        vec3 grass = texture2D(uGrass, uv / 54.0).rgb;
+        grass *= mix(vec3(0.56,0.74,0.84), vec3(1.85,1.32,0.85), smoothstep(0.08,0.32,patchiness));
+        float beds = texture2D(uRock, uv / 315.0).g;
+        rock *= mix(vec3(0.42,0.48,0.54),vec3(1.1,0.98,0.86),smoothstep(0.065,0.34,beds));
+        vec3 alb = mix(grass * vec3(0.65,0.74,0.72), rock, rockM);
+        alb = mix(alb, vec3(0.54,0.40,0.22) * (0.75 + rock), sandM);
+        alb = mix(alb, texture2D(uSnow, uv / 91.0).rgb, snowM);
+        alb *= mix(0.46, 1.0, smoothstep(0.0, 2.8, vWPos.y));
+        diffuseColor.rgb = alb * (0.88 + diffuseColor.rgb * 0.42);
+        roughnessFactor = mix(0.94, 0.77, rockM);
         roughnessFactor = mix(roughnessFactor, 0.42, sandM);`,
       );
   };
@@ -136,7 +137,7 @@ export class ChunkWorld {
     const heights = new Float32Array(n * n);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
-        heights[j * n + i] = getTerrainHeight(cx * SIZE + i * step, cz * SIZE + j * step);
+        heights[j * n + i] = elevation(cx * SIZE + i * step, cz * SIZE + j * step);
       }
     }
     const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
@@ -184,6 +185,19 @@ export class ChunkWorld {
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
+    // Central differences sample across tile boundaries to avoid lighting seams.
+    const normals = geo.attributes.normal;
+    const normal = new THREE.Vector3();
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        if (i && j && i < SEGS && j < SEGS) continue;
+        const x = cx * SIZE + i * step;
+        const z = cz * SIZE + j * step;
+        normal.set(elevation(x-step,z) - elevation(x+step,z), 2*step,
+          elevation(x,z-step) - elevation(x,z+step)).normalize();
+        normals.setXYZ(j*n+i, normal.x, normal.y, normal.z);
+      }
+    }
     const mesh = new THREE.Mesh(geo, this.material);
     mesh.position.set((cx + 0.5) * SIZE, 0, (cz + 0.5) * SIZE);
     mesh.receiveShadow = true;
