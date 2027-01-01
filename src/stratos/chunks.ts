@@ -18,10 +18,12 @@ const TINT: Record<string, string> = {
   "Neon Industrial": "#3d4654",
 };
 
-function terrainMaterial(detail: THREE.Texture) {
+function terrainMaterial(surfaces: { rock: THREE.Texture; grass: THREE.Texture; snow: THREE.Texture }) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uDetail = { value: detail };
+    shader.uniforms.uRock = { value: surfaces.rock };
+    shader.uniforms.uGrass = { value: surfaces.grass };
+    shader.uniforms.uSnow = { value: surfaces.snow };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;")
       .replace(
@@ -29,34 +31,46 @@ function terrainMaterial(detail: THREE.Texture) {
         "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * normal);",
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nuniform sampler2D uDetail;")
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vWPos;
+        varying vec3 vWNorm;
+        uniform sampler2D uRock;
+        uniform sampler2D uGrass;
+        uniform sampler2D uSnow;
+        vec3 tri(sampler2D tex, vec3 p, vec3 n, float sc) {
+          vec3 b = abs(n);
+          b = pow(max(b, vec3(0.001)), vec3(3.0));
+          b /= b.x + b.y + b.z;
+          return texture2D(tex, p.yz * sc).rgb * b.x
+            + texture2D(tex, p.xz * sc).rgb * b.y
+            + texture2D(tex, p.xy * sc).rgb * b.z;
+        }`,
+      )
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-        float macro = texture2D(uDetail, vWPos.xz * 0.004).r;
-        vec3 grass = mix(vec3(0.18, 0.32, 0.16), vec3(0.34, 0.42, 0.18), macro);
-        vec3 rock = vec3(0.18, 0.16, 0.15);
-        vec3 scree = vec3(0.28, 0.24, 0.20);
-        vec3 snowC = vec3(0.75, 0.78, 0.80);
         float steep = smoothstep(0.1, 0.38, slope);
         float snowM = smoothstep(340.0, 420.0, vWPos.y) * (1.0 - steep);
-        float rockM = (1.0 - snowM) * smoothstep(22.0, 48.0, vWPos.y);
+        float rockM = (1.0 - snowM) * smoothstep(22.0, 55.0, vWPos.y);
         float sandM = (1.0 - smoothstep(1.0, 7.0, vWPos.y)) * (1.0 - rockM);
-        vec3 alb = mix(grass, diffuseColor.rgb, 0.28);
-        alb = mix(alb, scree, smoothstep(0.12, 0.28, slope) * (1.0 - snowM));
-        alb = mix(alb, rock, rockM);
-        alb = mix(alb, vec3(0.62, 0.56, 0.42), sandM);
-        alb = mix(alb, snowC, snowM);
-        float grit = texture2D(uDetail, vWPos.xz * 0.012).r;
-        alb *= 0.94 + 0.08 * grit;
+        vec3 rockCol = tri(uRock, vWPos, vWNorm, 0.055);
+        rockCol = mix(rockCol, tri(uRock, vWPos, vWNorm, 0.16), 0.4);
+        vec3 grassCol = tri(uGrass, vWPos, vWNorm, 0.09);
+        vec3 snowCol = tri(uSnow, vWPos, vWNorm, 0.07);
+        vec3 alb = mix(grassCol, rockCol, rockM);
+        alb = mix(alb, vec3(0.55, 0.48, 0.34), sandM);
+        alb = mix(alb, snowCol, snowM);
+        alb = mix(alb, alb * diffuseColor.rgb * 1.35, 0.12);
         diffuseColor.rgb = alb;
-        float b = texture2D(uDetail, vWPos.xz * 0.02).r;
-        vec3 nW = normalize(vWNorm + vec3(dFdx(b), 0.0, dFdy(b)) * (0.22 + rockM * 0.25));
+        float hgt = dot(rockCol, vec3(0.3, 0.5, 0.2));
+        vec3 nW = normalize(vWNorm + vec3(dFdx(hgt), 0.0, dFdy(hgt)) * 0.65);
         normal = normalize(mat3(viewMatrix) * nW);
-        roughnessFactor = mix(0.92, 0.72, rockM);
-        roughnessFactor = mix(roughnessFactor, 0.55, snowM);
-        roughnessFactor = mix(roughnessFactor, 0.4, sandM);`,
+        roughnessFactor = mix(0.9, 0.74, rockM);
+        roughnessFactor = mix(roughnessFactor, 0.58, snowM);
+        roughnessFactor = mix(roughnessFactor, 0.42, sandM);`,
       );
   };
   return mat;
@@ -72,8 +86,8 @@ export class ChunkWorld {
   private pine: THREE.BufferGeometry | null = null;
   private pineMat: THREE.Material | null = null;
 
-  constructor(detail: THREE.Texture) {
-    this.material = terrainMaterial(detail);
+  constructor(surfaces: { rock: THREE.Texture; grass: THREE.Texture; snow: THREE.Texture }) {
+    this.material = terrainMaterial(surfaces);
     this.group.name = "chunks";
   }
 

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildCity } from "./city";
+import { makeSurfaces } from "./surfaces";
 import { ChunkWorld } from "./chunks";
 import { Grade } from "./grade";
 import { biomeAt, cloudDensity, getTerrainHeight as heightAt, hash, slopeAt } from "./terrain";
@@ -422,8 +423,8 @@ export function mountStratos(root: HTMLElement) {
   });
   flareScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flareMat));
 
-  const detailTex = makeTerrainDetail(renderer);
-  const chunks = new ChunkWorld(detailTex);
+  const surfaces = makeSurfaces(renderer.capabilities.getMaxAnisotropy());
+  const chunks = new ChunkWorld(surfaces);
   scene.add(chunks.group);
   chunks.update(280, 360);
   for (let i = 0; i < 30; i++) chunks.update(280, 360);
@@ -1540,7 +1541,7 @@ export function mountStratos(root: HTMLElement) {
     });
 
     scatterPine(pineG.scene);
-    buildCity(buildings, renderer);
+    buildCity(buildings, renderer, surfaces.concrete);
     tagEmissive(buildings);
     strip(bridgeG.scene);
     bridgeG.scene.scale.setScalar(1);

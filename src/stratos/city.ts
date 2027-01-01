@@ -24,9 +24,9 @@ function paintBay(style: Style, lit: boolean) {
   if (style === "glass") {
     g.fillStyle = "#d7e3ee";
     g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#7f93a6";
-    for (let x = 0; x < 128; x += 16) g.fillRect(x, 0, 2, 128);
-    for (let y = 0; y < 128; y += 28) g.fillRect(0, y, 128, 2);
+    g.fillStyle = "#5d6f80";
+    for (let x = 0; x < 128; x += 16) g.fillRect(x, 0, 3, 128);
+    for (let y = 0; y < 128; y += 28) g.fillRect(0, y, 128, 3);
     g.fillStyle = "#b7d0e4";
     g.fillRect(4, 4, 10, 22);
     g.fillRect(20, 32, 10, 22);
@@ -158,7 +158,7 @@ function makeBuilding(kind: Kind, glass: THREE.Material, stone: THREE.Material, 
   return g;
 }
 
-export function buildCity(parent: THREE.Object3D, renderer: THREE.WebGLRenderer) {
+export function buildCity(parent: THREE.Object3D, renderer: THREE.WebGLRenderer, concrete: THREE.Texture) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const styles: Style[] = ["glass", "concrete", "dark"];
   const facades = styles.map((style) => {
@@ -176,16 +176,44 @@ export function buildCity(parent: THREE.Object3D, renderer: THREE.WebGLRenderer)
       metalness: style === "glass" ? 0.78 : style === "concrete" ? 0.05 : 0.35,
     });
   });
-  const stone = new THREE.MeshStandardMaterial({ color: new THREE.Color("#6d675e"), roughness: 0.84, metalness: 0.04 });
-  const crown = new THREE.MeshStandardMaterial({ color: new THREE.Color("#3c444c"), roughness: 0.45, metalness: 0.55 });
+  const stoneMap = concrete.clone();
+  stoneMap.needsUpdate = true;
+  const asphaltMap = concrete.clone();
+  asphaltMap.needsUpdate = true;
+  const stone = new THREE.MeshStandardMaterial({
+    map: stoneMap,
+    color: new THREE.Color("#d9d2c6"),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+  const crown = new THREE.MeshStandardMaterial({
+    map: stoneMap,
+    color: new THREE.Color("#4a525a"),
+    roughness: 0.45,
+    metalness: 0.55,
+  });
   const beaconMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color("#ffd7a8"),
     emissive: new THREE.Color("#ff9a3c"),
     emissiveIntensity: 3,
     roughness: 0.4,
   });
-  const asphalt = new THREE.MeshStandardMaterial({ color: new THREE.Color("#2c3136"), roughness: 0.94, metalness: 0.02 });
-  const quay = new THREE.MeshStandardMaterial({ color: new THREE.Color("#8a847a"), roughness: 0.7, metalness: 0.06 });
+  const asphalt = new THREE.MeshStandardMaterial({
+    map: asphaltMap,
+    color: new THREE.Color("#3a4046"),
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  asphaltMap.repeat.set(40, 3);
+  const quayMap = concrete.clone();
+  quayMap.repeat.set(48, 2);
+  quayMap.needsUpdate = true;
+  const quay = new THREE.MeshStandardMaterial({
+    map: quayMap,
+    color: new THREE.Color("#c4bbae"),
+    roughness: 0.7,
+    metalness: 0.06,
+  });
 
   const shores = [
     { z0: 330, z1: 400, cols: 8 },
