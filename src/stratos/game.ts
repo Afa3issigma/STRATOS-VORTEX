@@ -109,6 +109,20 @@ export function mountStratos(root: HTMLElement) {
   canvas.className = "view";
   root.append(canvas);
 
+  const jetArt = () => `
+    <svg viewBox="0 0 400 220" aria-hidden="true">
+      <rect width="400" height="220" fill="#e6e6e6"/>
+      <ellipse cx="200" cy="186" rx="120" ry="8" fill="#000" opacity=".12"/>
+      <path fill="#d5dbe1" stroke="#66717b" stroke-width="1.6" d="M150 132l78-16 22 22-92 8z"/>
+      <path fill="#f5f6f7" stroke="#4e5962" stroke-width="1.8" d="M62 124c22-28 78-36 132-30l92 8c28 2 48-8 66-20l10 10c-16 20-40 28-70 28l-96 6c-48 4-96-2-134-2z"/>
+      <path fill="#f5f6f7" stroke="#4e5962" stroke-width="1.8" d="M292 104l34-52 12 5-28 54z"/>
+      <path fill="#e7ebef" stroke="#4e5962" stroke-width="1.5" d="M318 58h48l2 8h-46z"/>
+      <rect x="236" y="126" width="52" height="16" rx="8" fill="#e7ebef" stroke="#4e5962" stroke-width="1.5"/>
+      <rect x="248" y="130" width="18" height="8" rx="4" fill="#c5ced6"/>
+      <path fill="#24303a" d="M96 112h78v8H96z"/>
+      <path fill="#1d4e86" d="M78 128l64 4 6 12H98z"/>
+    </svg>`;
+
   const ui = document.createElement("div");
   ui.innerHTML = `
     <div class="boot" id="boot">
@@ -122,41 +136,69 @@ export function mountStratos(root: HTMLElement) {
         <button class="boot-retry hidden" id="boot-retry" type="button">Reload</button>
       </div>
     </div>
-    <div class="menu" id="menu">
-      <section class="brief">
-        <i class="corners" aria-hidden="true"></i>
-        <p class="eyebrow">Coastal intercept</p>
-        <h1>STRATOS</h1>
-        <p class="sub">// VORTEX</p>
-        <p class="lede">Choose a region for free flight or start over the harbor.</p>
-        <label class="region-picker">Departure
-          <select id="region"><option value="-1">Green Valley · Runway 36</option>${regions.map((r,i)=>`<option value="${i}">${r.name}</option>`).join("")}</select>
+    <div class="menu msfs" id="menu">
+      <header class="ms-top">
+        <div class="ms-world">STRATOS</div>
+        <div class="ms-ident">
+          <div class="ms-thumb">${jetArt()}</div>
+          <div>
+            <b>Stratos</b>
+            <span>Meridian</span>
+          </div>
+        </div>
+        <label class="ms-field">
+          <span>FROM</span>
+          <select id="region"><option value="-1">Green Valley · Runway 36</option>${regions.map((r, i) => `<option value="${i}">${r.name}</option>`).join("")}</select>
+          <em>RUNWAY</em>
         </label>
-        <div class="modes">
-          <button class="primary" id="go-valley" type="button"><span>Fly region</span><em>Selected departure</em></button>
-          <button id="go-free" type="button"><span>Harbor</span><em>City circuit</em></button>
-          <button id="go-gates" type="button"><span>Gate run</span><em>Timed course</em></button>
-          <button id="go-hunt" type="button"><span>Intercept</span><em>Drone hunt</em></button>
+        <div class="ms-swap" aria-hidden="true"></div>
+        <div class="ms-field">
+          <span>TO</span>
+          <strong>FREE FLIGHT</strong>
+          <em>OPEN</em>
         </div>
-        <div class="row">
+        <aside class="ms-wx">
+          <span>FLIGHT CONDITIONS</span>
           <label><input id="mouse" type="checkbox" /> Mouse steer</label>
-          <span id="best"></span>
-        </div>
-        <ul class="keys">
-          <li><kbd>W S</kbd><span>Pitch</span></li>
-          <li><kbd>A D</kbd><span>Roll</span></li>
-          <li><kbd>Q E</kbd><span>Yaw</span></li>
-          <li><kbd>Shift</kbd><span>Throttle up</span></li>
-          <li><kbd>B</kbd><span>Throttle down</span></li>
-          <li><kbd>G</kbd><span>Gear</span></li>
-          <li><kbd>Space</kbd><span>Fire</span></li>
-          <li><kbd>C</kbd><span>Camera</span></li>
-          <li><kbd>H</kbd><span>HUD</span></li>
-          <li><kbd>T</kbd><span>Weather</span></li>
-          <li><kbd>M</kbd><span>Mute</span></li>
-          <li><kbd>R</kbd><span>Respawn</span></li>
-        </ul>
-      </section>
+          <b id="best"></b>
+        </aside>
+      </header>
+      <div class="ms-body">
+        <nav class="ms-nav">
+          <div class="ms-tab">AIRCRAFT SELECTION</div>
+          <div class="modes">
+            <button class="primary" id="go-valley" type="button">Fly region</button>
+            <button id="go-free" type="button">Harbor</button>
+            <button id="go-gates" type="button">Gate run</button>
+            <button id="go-hunt" type="button">Intercept</button>
+          </div>
+        </nav>
+        <section class="ms-main">
+          <div class="ms-search">
+            <span>SEARCH</span>
+            <p class="lede">1 result found</p>
+          </div>
+          <div class="ms-filters">
+            <span class="on">ALL (1)</span>
+            <span>JETS (1)</span>
+            <span>TURBOPROPS (0)</span>
+            <span>AIRLINERS (0)</span>
+          </div>
+          <div class="ms-grid">
+            <article class="ms-card">
+              <div class="ms-shot">${jetArt()}</div>
+              <header><span>Stratos</span><b>MERIDIAN</b></header>
+              <ul>
+                <li><span>Cruise speed</span><b>420 KTAS</b></li>
+                <li><span>Max altitude</span><b>45,000 FT</b></li>
+                <li><span>Endurance</span><b>3 HR</b></li>
+                <li><span>Range</span><b>1,800 NM</b></li>
+              </ul>
+            </article>
+          </div>
+        </section>
+      </div>
+      <footer class="ms-foot"><kbd>ESC</kbd> stays on this screen until you pick a flight</footer>
     </div>
     <div class="hud hidden" id="hud">
       <header class="skyhud">
