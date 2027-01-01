@@ -111,25 +111,51 @@ export function mountStratos(root: HTMLElement) {
 
   const ui = document.createElement("div");
   ui.innerHTML = `
+    <div class="boot" id="boot">
+      <div class="boot-card">
+        <p class="boot-kicker">Coastal intercept</p>
+        <p class="boot-mark">STRATOS</p>
+        <p class="boot-vortex">// VORTEX</p>
+        <p class="boot-stage" id="boot-stage">Preparing the aircraft</p>
+        <div class="boot-track" aria-hidden="true"><i id="boot-bar"></i></div>
+        <div class="boot-meta"><span id="boot-pct">0%</span></div>
+        <button class="boot-retry hidden" id="boot-retry" type="button">Reload</button>
+      </div>
+    </div>
     <div class="menu" id="menu">
-      <p class="sub">FREE FLIGHT</p>
-      <h1>STRATOS</h1>
-      <p class="sub">// VORTEX</p>
-      <p class="lede">Choose a region for free flight or start over the harbor.</p>
-      <label class="region-picker">Region
-        <select id="region"><option value="-1">Green Valley · Runway 36</option>${regions.map((r,i)=>`<option value="${i}">${r.name}</option>`).join("")}</select>
-      </label>
-      <div class="modes">
-        <button class="primary" id="go-valley" type="button">Fly region</button>
-        <button id="go-free" type="button">Harbor</button>
-        <button id="go-gates" type="button">Gate Run</button>
-        <button id="go-hunt" type="button">Intercept</button>
-      </div>
-      <div class="row">
-        <label><input id="mouse" type="checkbox" /> Mouse steer</label>
-        <span id="best"></span>
-      </div>
-      <p class="keys">W S pitch · A D roll · Q E yaw · Shift throttle up · B throttle down / brake · G gear · Space fire · C camera · H HUD · T weather · M mute · R respawn</p>
+      <section class="brief">
+        <p class="eyebrow">Coastal intercept</p>
+        <h1>STRATOS</h1>
+        <p class="sub">// VORTEX</p>
+        <p class="lede">Choose a region for free flight or start over the harbor.</p>
+        <label class="region-picker">Departure
+          <select id="region"><option value="-1">Green Valley · Runway 36</option>${regions.map((r,i)=>`<option value="${i}">${r.name}</option>`).join("")}</select>
+        </label>
+        <div class="modes">
+          <button class="primary" id="go-valley" type="button">Fly region</button>
+          <button id="go-free" type="button">Harbor</button>
+          <button id="go-gates" type="button">Gate Run</button>
+          <button id="go-hunt" type="button">Intercept</button>
+        </div>
+        <div class="row">
+          <label><input id="mouse" type="checkbox" /> Mouse steer</label>
+          <span id="best"></span>
+        </div>
+        <ul class="keys">
+          <li><kbd>W S</kbd><span>Pitch</span></li>
+          <li><kbd>A D</kbd><span>Roll</span></li>
+          <li><kbd>Q E</kbd><span>Yaw</span></li>
+          <li><kbd>Shift</kbd><span>Throttle up</span></li>
+          <li><kbd>B</kbd><span>Throttle down</span></li>
+          <li><kbd>G</kbd><span>Gear</span></li>
+          <li><kbd>Space</kbd><span>Fire</span></li>
+          <li><kbd>C</kbd><span>Camera</span></li>
+          <li><kbd>H</kbd><span>HUD</span></li>
+          <li><kbd>T</kbd><span>Weather</span></li>
+          <li><kbd>M</kbd><span>Mute</span></li>
+          <li><kbd>R</kbd><span>Respawn</span></li>
+        </ul>
+      </section>
     </div>
     <div class="hud hidden" id="hud">
       <div class="topbar">
@@ -186,9 +212,20 @@ export function mountStratos(root: HTMLElement) {
   const menu = root.querySelector<HTMLElement>("#menu")!;
   const launchButtons = root.querySelectorAll<HTMLButtonElement>(".modes button");
   const intro = menu.querySelector<HTMLElement>(".lede")!;
-  const description = intro.textContent;
+  const description = intro.textContent ?? "";
+  const boot = root.querySelector<HTMLElement>("#boot")!;
+  const bootStage = root.querySelector<HTMLElement>("#boot-stage")!;
+  const bootBar = root.querySelector<HTMLElement>("#boot-bar")!;
+  const bootPct = root.querySelector<HTMLElement>("#boot-pct")!;
+  const bootRetry = root.querySelector<HTMLButtonElement>("#boot-retry")!;
   launchButtons.forEach((button) => { button.disabled = true; });
-  intro.textContent = "Loading aircraft and harbor…";
+  const bootTo = (label: string, fraction: number) => {
+    const pct = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+    bootStage.textContent = label;
+    bootBar.style.width = `${pct}%`;
+    bootPct.textContent = `${pct}%`;
+  };
+  bootTo("Preparing the aircraft", 0.04);
   const hud = root.querySelector<HTMLElement>("#hud")!;
   const instruments = cockpit(hud);
   const banner = root.querySelector<HTMLElement>("#banner")!;
@@ -1470,26 +1507,32 @@ export function mountStratos(root: HTMLElement) {
 
   // Production caches /assets for a year. Vite's content-hashed URLs keep
   // each deployment's model data paired with the code that animates it.
+  let setupStage = "";
+  let bootStep = 0;
+  const bootSteps = 8;
   async function loadModel(url: string, label: string) {
+    bootTo(label, bootStep / bootSteps);
     try {
-      return await loader.loadAsync(url);
+      const model = await loader.loadAsync(url);
+      bootStep += 1;
+      bootTo(label, bootStep / bootSteps);
+      return model;
     } catch (cause) {
       throw new Error(`Could not load the ${label} model.`, { cause });
     }
   }
-
-  let setupStage = "";
   void (async () => {
     const [jetG, droneG, pineG, bridgeG, waterfront, neighborhood] = await Promise.all([
-      loadModel(jetUrl, "Meridian"),
-      loadModel(droneUrl, "drone"),
-      loadModel(pineUrl, "pine"),
-      loadModel(bridgeUrl, "bridge"),
-      loadModel(waterfrontUrl, "waterfront"),
-      loadModel(neighborhoodUrl, "neighborhood"),
+      loadModel(jetUrl, "Meridian aircraft"),
+      loadModel(droneUrl, "Drone fleet"),
+      loadModel(pineUrl, "Forest"),
+      loadModel(bridgeUrl, "Harbor bridge"),
+      loadModel(waterfrontUrl, "Waterfront"),
+      loadModel(neighborhoodUrl, "Neighborhoods"),
       surfaces.ready,
     ]);
     if (!running) return;
+    bootTo("Rigging the Meridian", 0.78);
     setupStage = "Meridian aircraft";
     strip(jetG.scene);
     animateJet = rigMeridian(jetG.scene);
@@ -1522,6 +1565,7 @@ export function mountStratos(root: HTMLElement) {
     chunks.setPine(pineG.scene);
     const housing = neighborhoodModels(neighborhood.scene);
     chunks.setHouses(housing);
+    bootTo("Placing the waterfront", 0.9);
     setupStage = "waterfront";
     buildCity(buildings, renderer, surfaces, waterfront.scene, housing);
     tagEmissive(buildings);
@@ -1533,21 +1577,18 @@ export function mountStratos(root: HTMLElement) {
     tagEmissive(bridgeG.scene);
     scene.add(bridgeG.scene);
     registerStructure(bridgeG.scene);
+    bootTo("Ready", 1);
     intro.textContent = description;
     launchButtons.forEach((button) => { button.disabled = false; });
+    boot.classList.add("hidden");
     applyTOD();
   })().catch((err) => {
     if (!running) return;
-    intro.textContent = setupStage
-      ? `Could not prepare the ${setupStage}. Reload to try again.`
-      : `${err instanceof Error ? err.message : "Could not load game assets."} Reload to try again.`;
-    const retry = launchButtons[0];
-    retry.textContent = "Reload";
-    retry.disabled = false;
-    retry.addEventListener("click", (event) => {
-      event.stopImmediatePropagation();
-      window.location.reload();
-    }, { capture: true });
+    bootStage.textContent = setupStage
+      ? `Could not prepare the ${setupStage}.`
+      : err instanceof Error ? err.message : "Could not load game assets.";
+    bootRetry.classList.remove("hidden");
+    bootRetry.addEventListener("click", () => window.location.reload());
     console.error(err);
   });
 
