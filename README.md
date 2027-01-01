@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-Choose **Valley Flight** for a daylight approach to Runway 36 or **Harbor** to start above the waterfront at golden hour. Both starts share the same world. Fly straight over the runway for about 55 seconds at the starting speed to reach the harbor. **Gate Run** and **Intercept** start at the port.
+Choose **Green Valley** and click **Fly region** for a daylight approach to Runway 36 or **Harbor** to start above the waterfront at golden hour. Copper Mesas, Boreal Lakes, Glacier Range and Autumn Vale are also available in the region selector. All starts share the same world. Fly straight over the runway for about 55 seconds at the starting speed to reach the harbor. **Gate Run** and **Intercept** start at the port.
 
 Press **H** to hide or restore the instruments and **R** to return to your starting point. For a clean valley view, choose the chase camera with **C** and hide the instruments.
 
@@ -43,4 +43,6 @@ Distances use metres. The Lumen [waterfront script](art/lumen/waterfront.js) bui
 
 The [Meridian aircraft script](art/lumen/meridian.js) exports the airframe, materials and hinge locations from Lumen. Download the scene as `src/stratos/assets/models/jet.glb`. The game adds the wing markings, tail emblem and animations.
 
-Run the flight and terrain checks with `node --test scripts/{dimensions,flight,terrain,valley,world}.test.mjs` in Bash.
+Run the [neighborhood script](art/lumen/neighborhood.js) in an empty Lumen scene and download the eight buildings together as `src/stratos/assets/models/neighborhood.glb`. The street generator places them on lots facing the nearest street.
+
+Run the flight and terrain checks with `node --test scripts/{dimensions,flight,terrain,valley,world,regions}.test.mjs` in Bash.

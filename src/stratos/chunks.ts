@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import type { Surfaces } from "./surfaces";
-import { biomeAt, elevation, hash, runway, runwayDistance, valleyWeight, vnoise } from "./terrain";
+import { Settlements } from "./settlements";
+import { streetMap } from "./streets";
+import { regionColors, biomeAt, elevation, hash, runway, runwayDistance, valleyWeight, vnoise } from "./terrain";
 
 import { forestShadows, canopyMaterial, runwayPaint, woodland } from "./valley";
-import { district, roadDistance, nearHarbor, ROAD_X, ROAD_Z } from "./countryside";
-import { batch, cottage, distantPine, pineGeometry, type Site } from "./scenery";
+import { district, nearHarbor, ROAD_X, ROAD_Z } from "./countryside";
+import { batch, houseCollider, distantPine, pineGeometry, type Site } from "./scenery";
 
 import { Horizon, SIZE, SEGS } from "./horizon";
 const RADIUS = 3;
@@ -26,6 +28,7 @@ const TINT: Record<string, string> = {
 function terrainMaterial(
   surfaces: Surfaces,
   markings: THREE.Texture,
+  streets: THREE.DataArrayTexture,
   occlusion: THREE.DataArrayTexture,
   trees: THREE.IUniform<boolean>,
 ) {
@@ -33,6 +36,7 @@ function terrainMaterial(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uOcclusion = { value: occlusion };
     shader.uniforms.uTrees = trees;
+    shader.uniforms.uStreets = { value: streets };
     shader.uniforms.uPaint = { value: markings };
     shader.uniforms.uRock = { value: surfaces.rock };
     shader.uniforms.uGrass = { value: surfaces.grass };
@@ -42,11 +46,11 @@ function terrainMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nattribute vec4 parcel;\nvarying vec4 vParcel;",
+        "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nattribute vec4 climate; varying vec4 vRegion; attribute vec4 parcel;\nvarying vec4 vParcel;",
       )
       .replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nvParcel = parcel; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * normal);",
+        "#include <begin_vertex>\nvRegion=climate; vParcel = parcel; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * normal);",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -55,6 +59,8 @@ function terrainMaterial(
         varying vec3 vWPos;
         varying vec3 vWNorm;
         varying vec4 vParcel;
+        varying vec4 vRegion;
+        uniform highp sampler2DArray uStreets;
         uniform highp sampler2DArray uOcclusion;
         uniform bool uTrees;
         uniform sampler2D uPaint;
@@ -87,10 +93,13 @@ function terrainMaterial(
         float rockM = max(steep, smoothstep(175.0,345.0,height));
         float snowM = smoothstep(347.0,423.0,height+N.z*46.0)*(1.0-steep);
         float sandM = 1.0-smoothstep(1.0,6.5,vWPos.y+heath.g*12.0);
-        vec3 strata = tri(uRock,vWPos,N,1.0/93.0);
+        // Break up repeated cliff faces with a broad, three-dimensional displacement.
+        vec3 fold = sin(vWPos.yzx*0.023 + vWPos.zxy*0.012) * 11.0
+                  + sin(vWPos.zxy*0.071 - vWPos.xyz*0.034) * 3.0;
+        vec3 strata = tri(uRock,vWPos+fold,N,1.0/133.0);
         float stone = dot(strata,vec3(0.48,0.44,0.08));
         vec3 rock = mix(strata,vec3(stone),0.82)*vec3(1.12,1.2,1.28);
-        rock *= 0.62 + tri(uRock,vWPos+33.0,N,1.0/19.0).r*2.2;
+        rock *= 0.62 + tri(uRock,vWPos-fold*0.57+33.0,N,1.0/23.0).r*2.2;
         vec3 grass = texture2D(uGrass,uv/17.0).rgb * vec3(0.29,0.73,0.5);
         grass *= mix(vec3(0.43,0.6,0.71),vec3(1.58,1.22,1.13),smoothstep(0.11,0.35,patchiness));
         grass *= 0.58 + heath.r * 2.4;
@@ -120,16 +129,32 @@ function terrainMaterial(
         float inland = smoothstep(4.0,10.0,vWPos.y) * (1.0 - smoothstep(70.0,155.0,height));
         float farms = inland * smoothstep(0.88,0.99,N.y) * smoothstep(0.37,0.62,vParcel.z);
         farms = mix(farms,1.0-smoothstep(0.03,0.19,slope),valley);
-        alb = mix(alb,crop,farms * 0.91);
+        vec2 townEdge = abs(uv-vec2(210.,-100.))-vec2(483.,165.);
+        float suburb = 1.-smoothstep(0.,120.,max(townEdge.x,townEdge.y));
+        alb = mix(alb,crop,farms * 0.91 * (1.-suburb));
+        alb = mix(alb,vec3(0.105,0.157,0.068)*(0.59+grass.g*1.85),suburb*0.76);
         vec3 forest = vec3(0.017,0.046,0.012) * (0.52 + grass.g*3.0);
         alb = mix(alb,forest,vParcel.w);
-        vec2 distRoad = abs(fract(tile + 0.5) - 0.5) * block;
-        float rd = min(distRoad.x,distRoad.y);
-        float aa = clamp(fwidth(rd),0.3,4.0);
-        float asphalt = 1.0 - smoothstep(3.2-aa,3.2+aa,rd);
-        float verge = 1.0 - smoothstep(4.6-aa,4.6+aa,rd);
-        vec3 road = mix(vec3(0.23,0.18,0.12),texture2D(uAsphalt,uv/10.0).rgb*0.46,asphalt);
-        alb = mix(alb,road,verge * smoothstep(0.76,0.93,N.y) * inland);
+        // Sedimentary ledges, evergreen shores, glacial rock and autumn grassland.
+        float layer = vWPos.y + 0.33*fold.y + stone*10.0 + heath.r*8.0;
+        float band = smoothstep(-0.9,1.1,sin(layer*0.067)+0.48*sin(layer*0.225)+0.23*sin(layer*0.51));
+        vec3 sandstone = mix(vec3(0.31,0.088,0.041),vec3(0.51,0.21,0.095),band);
+        vec3 mesa = mix(vec3(0.63,0.35,0.155),sandstone,smoothstep(0.01,0.1,slope));
+        alb=mix(alb,mesa*(0.38+stone*2.05+heath.r+rock.r*0.6),vRegion.x);
+        vec3 lake=mix(vec3(0.32,0.29,0.22),mix(grass*vec3(0.41,0.57,0.72),rock,steep),smoothstep(1.,7.,height));
+        alb=mix(alb,lake,vRegion.y);
+        vec3 ice=mix(vec3(0.44,0.65,0.78),vec3(0.89,0.94,1.),smoothstep(140.,275.,height));
+        alb=mix(alb,mix(ice*(0.85+heath.g),rock*0.75,smoothstep(0.1,0.43,slope+stone*0.19)),vRegion.z);
+        alb=mix(alb, mix(grass*vec3(2.4,0.96,0.49),vec3(0.135,0.052,0.014),vParcel.w),vRegion.w);
+        float range = distance(uv,cameraPosition.xz);
+        vec2 grid = uv / ${SIZE}.0;
+        vec2 slot = mod(floor(grid),${SPAN}.0);
+        vec3 coord=vec3(fract(grid),slot.x+slot.y*${SPAN}.0);
+        if(range<1900.0){
+          vec2 street=texture(uStreets,coord).rg;
+          vec3 pavement=vec3(street.r*street.r)*(0.72+texture2D(uAsphalt,uv/15.).r);
+          alb=mix(alb,pavement,smoothstep(0.14,0.86,street.g)*(1.-smoothstep(1550.,1900.,range)));
+        }
         if (apron < 66.0) {
           vec3 turf = vec3(0.30,0.34,0.096)*(0.56 + grass.g*1.7);
           alb = mix(turf,alb,smoothstep(48.0,66.0,apron));
@@ -143,11 +168,8 @@ function terrainMaterial(
         }
         // Broad bands of cloud shade reveal the contours of distant hills.
         alb *= 1.0 - valley * 0.42 * smoothstep(0.12,0.23,texture2D(uHeath,uv/2700.0).r);
-        float range = distance(uv,cameraPosition.xz);
-        if (uTrees && range < 1900.0 && valley > 0.0) {
-          vec2 grid = uv / ${SIZE}.0;
-          vec2 slot = mod(floor(grid),${SPAN}.0);
-          float shade = texture(uOcclusion,vec3(fract(grid),slot.x + slot.y * ${SPAN}.0)).r;
+        if (uTrees && range < 1900.0) {
+          float shade = texture(uOcclusion,coord).r;
           alb *= 1.0 - shade * (1.0-smoothstep(1350.0,1900.0,range));
         }
         diffuseColor.rgb = alb * (0.88 + diffuseColor.rgb * 0.42);
@@ -174,13 +196,53 @@ export class ChunkWorld {
   private readonly stands = new Map<THREE.Mesh, THREE.InstancedMesh>();
   private readonly lowPine = distantPine();
   private pine = this.lowPine;
-  private readonly house = cottage();
+  private houses: THREE.BufferGeometry[] = [];
+  private readonly settlements = new Settlements();
+  private readonly streets = streetMap(SPAN, SIZE);
+  setHouses(models: THREE.BufferGeometry[]) {
+    this.houses = models;
+    for (const tile of this.chunks.values()) this.populate(tile);
+  }
+  private readonly homes = new Map<THREE.Mesh, ReturnType<typeof houseCollider>[]>();
+  hitsHouse(position: THREE.Vector3) {
+    for (const [tile, tests] of this.homes) {
+      if (
+        Math.abs(position.x - tile.position.x) > SIZE / 2 + 24 ||
+        Math.abs(position.z - tile.position.z) > SIZE / 2 + 24
+      )
+        continue;
+      if (tests.some((test) => test(position))) return true;
+    }
+    return false;
+  }
+  private populate(tile: THREE.Mesh) {
+    if (!this.houses.length) return;
+    const x = tile.position.x - SIZE / 2,
+      z = tile.position.z - SIZE / 2;
+    const tests: ReturnType<typeof houseCollider>[] = [];
+    const sites = this.houses.map(() => [] as Site[]);
+    for (const l of this.settlements.tile(x, z, SIZE).lots) {
+      if (l.x < x || l.z < z || l.x >= x + SIZE || l.z >= z + SIZE) continue;
+      tests.push(houseCollider(l, this.houses[l.type]));
+      sites[l.type].push({ ...l, x: l.x - tile.position.x, z: l.z - tile.position.z });
+    }
+    if (tests.length) this.homes.set(tile, tests);
+    sites.forEach((lots, i) => {
+      if (lots.length) tile.add(batch(lots, this.houses[i], this.paint));
+    });
+  }
   private readonly paint = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly woods = new Map<THREE.Mesh, THREE.InstancedMesh>();
   foliage = true;
 
   constructor(surfaces: Surfaces) {
-    this.material = terrainMaterial(surfaces, this.markings, this.shadows.texture, this.showTrees);
+    this.material = terrainMaterial(
+      surfaces,
+      this.markings,
+      this.streets.texture,
+      this.shadows.texture,
+      this.showTrees,
+    );
     this.horizon = new Horizon(this.material);
     this.group.add(this.horizon);
     this.group.name = "chunks";
@@ -191,6 +253,7 @@ export class ChunkWorld {
   }
 
   private release(mesh: THREE.Mesh) {
+    this.homes.delete(mesh);
     this.woods.delete(mesh);
     this.stands.delete(mesh);
     for (const child of mesh.children) if (child instanceof THREE.InstancedMesh) child.dispose();
@@ -209,7 +272,8 @@ export class ChunkWorld {
     this.leaf.map?.dispose();
     this.leaf.dispose();
     this.crown.dispose();
-    this.house.dispose();
+    this.streets.texture.dispose();
+    this.houses.forEach((g) => g.dispose());
     this.paint.dispose();
     this.material.dispose();
   }
@@ -247,7 +311,7 @@ export class ChunkWorld {
         if (trees) {
           const distance = Math.hypot(x - mesh.position.x, z - mesh.position.z);
           trees.visible = this.foliage && distance < 1800;
-          trees.geometry = distance < 815 ? this.pine : this.lowPine;
+          trees.geometry = distance < 815 && trees.count < 900 ? this.pine : this.lowPine;
         }
         continue;
       }
@@ -276,7 +340,9 @@ export class ChunkWorld {
     const sand = new THREE.Color("#c2b48c");
     const crowns: Site[] = [];
     const spots: Site[] = [];
-    const homes: Site[] = [];
+    this.streets.bake(cx, cz, this.settlements.tile(cx * SIZE, cz * SIZE, SIZE));
+    const climate = new Float32Array(pos.count * 4);
+    geo.setAttribute("climate", new THREE.BufferAttribute(climate, 4));
     const parcel = new THREE.BufferAttribute(new Float32Array(pos.count * 4), 4);
     geo.setAttribute("parcel", parcel);
     for (let j = 0; j < n; j++) {
@@ -300,14 +366,28 @@ export class ChunkWorld {
         const z = cz * SIZE + j * step;
         const { u, v } = district(x, z);
         const farmland = vnoise(x / 280 + 19, z / 280 - 3);
+        regionColors(x, z, climate, idx);
         const density = woodland(x, z, h, u, v);
-        parcel.setXYZW(idx, u, v, farmland, density);
+        const occupied = this.streets.occupied(cx, cz, x, z);
+        parcel.setXYZW(idx, u, v, farmland, occupied ? 0 : density);
         if (runwayDistance(x, z) < 65) continue;
-        if (i === SEGS || j === SEGS || h < 8 || h > 205 || slope > 0.59 || nearHarbor(x, z)) continue;
-        const distance = roadDistance(u, v);
+        if (i === SEGS || j === SEGS || h < 8 || h > 205 || slope > 0.59) continue;
+        const garden = x > -328 && x < 758 && z > -332 && z < 98;
+        if (nearHarbor(x, z) && !garden) continue;
+        if (occupied || biome === "Copper Mesas" || biome === "Glacier Range") continue;
         const a = hash(x, z);
         const b = hash(z + 7, x - 33);
-        if (density > 0 && distance > 8 && a < density) {
+        if (garden) {
+          if (a < 0.49)
+            crowns.push({
+              x: x - cx * SIZE - SIZE / 2 + (b - 0.5) * 4,
+              y: h - 0.5,
+              z: z - cz * SIZE - SIZE / 2 + (hash(x + 1, z) - 0.5) * 4,
+              scale: 6 + b * 5,
+              yaw: 0,
+              shade: 0.6 + a,
+            });
+        } else if (density > 0 && a < density) {
           crowns.push({
             x: x - cx * SIZE - SIZE / 2 + (b - 0.5) * 10,
             y: h - 0.8,
@@ -317,31 +397,12 @@ export class ChunkWorld {
             shade: 0.44 + b * 0.8,
           });
         } else if (
-          distance >= 11 &&
-          distance < 23 &&
-          slope < 0.18 &&
-          h < 95 &&
-          farmland > 0.51 &&
-          i % 2 === 0 &&
-          j % 2 === 0 &&
-          a > 0.21
-        ) {
-          const next = district(x + 1, z);
-          homes.push({
-            x: x - cx * SIZE - SIZE / 2,
-            y: h,
-            z: z - cz * SIZE - SIZE / 2,
-            scale: 0.8 + b * 0.36,
-            yaw: Math.atan2(next.v - v, next.u - u),
-            shade: 0.42 + a * 0.78,
-          });
-        } else if (
           valleyWeight(x, z) < 0.5 &&
-          distance > 10 &&
+          biome !== "Autumn Vale" &&
           biome !== "Salt Flats" &&
           biome !== "Coastal Megacity" &&
-          (farmland < 0.49 || slope > 0.24 || h > 115) &&
-          a < 0.47 * Math.max(0, vnoise(x / 98, z / 98) - 0.27)
+          (biome === "Boreal Lakes" || farmland < 0.49 || slope > 0.24 || h > 115) &&
+          a < (biome === "Boreal Lakes" ? 0.73 : 0.47 * Math.max(0, vnoise(x / 98, z / 98) - 0.27))
         ) {
           spots.push({
             x: x - cx * SIZE - SIZE / 2 + (b - 0.5) * 5,
@@ -380,6 +441,15 @@ export class ChunkWorld {
     this.shadows.bake(cx, cz, crowns);
     if (crowns.length) {
       const stand = batch(crowns, this.crown, this.leaf);
+      const tint = new THREE.Color();
+      crowns.forEach((c, i) => {
+        const x = c.x + mesh.position.x,
+          z = c.z + mesh.position.z;
+        if (biomeAt(x, z) === "Autumn Vale") {
+          const hue = vnoise(x / 100, z / 100) + 0.24 * c.shade;
+          stand.setColorAt(i, tint.setRGB(3.5 + c.shade * 2, hue * hue * 1.2 + 0.07, 0.24));
+        }
+      });
       this.stands.set(mesh, stand);
       mesh.add(stand);
     }
@@ -388,7 +458,7 @@ export class ChunkWorld {
       this.woods.set(mesh, trees);
       mesh.add(trees);
     }
-    if (homes.length) mesh.add(batch(homes, this.house, this.paint));
+    this.populate(mesh);
     this.group.add(mesh);
     return mesh;
   }

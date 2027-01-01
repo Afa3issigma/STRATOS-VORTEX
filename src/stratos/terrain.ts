@@ -1,4 +1,5 @@
 export type Biome =
+  | Region["name"]
   | "Green Valley"
   | "Alpine Fjords"
   | "Coastal Megacity"
@@ -67,6 +68,62 @@ function smooth(t: number) {
   return x * x * (3 - 2 * x);
 }
 
+// The four flight starts also exist in the continuous world. Their coordinates
+// define the origin of the landforms, planting and shader blends.
+export const regions = [
+  { name: "Copper Mesas", x: 8100, z: 4400, altitude: 292 },
+  { name: "Boreal Lakes", x: -7900, z: 4100, altitude: 232 },
+  { name: "Glacier Range", x: 280, z: -7700, altitude: 390 },
+  { name: "Autumn Vale", x: 280, z: 13400, altitude: 238 },
+] as const;
+export type Region = (typeof regions)[number];
+
+export function regionAt(x: number, z: number) {
+  const r = x > 4080 ? regions[0] : x < -3880 ? regions[1] : z < -3600 ? regions[2] : z > 9300 ? regions[3] : undefined;
+  if (!r || Math.abs(x - r.x) > 3950 || Math.abs(z - r.z) > 3950) return;
+  return r;
+}
+export function influence(r: Region, x: number, z: number) {
+  const radius = Math.hypot(x - r.x, z - r.z);
+  if (radius < 2440) return 1;
+  if (radius > 3950) return 0;
+  return smooth((3440 + 490 * vnoise(x / 690, z / 680) - radius) / 1000);
+}
+
+export function regionColors(x: number, z: number, values: Float32Array, index: number) {
+  const r = regionAt(x, z);
+  if (r) values[4 * index + regions.indexOf(r)] = influence(r, x, z);
+}
+
+function landform(region: Region, x: number, z: number) {
+  const dx = x - region.x,
+    dz = z - region.z;
+  const detail = vnoise(x / 96, z / 103) - 0.5;
+  const hills = vnoise(x / 436 + 2, z / 501);
+  const drainage = dx - 114 * Math.sin(dz / 310) - 52 * Math.sin(dz / 163);
+  const side = smooth((Math.abs(drainage) - 88) / 470);
+  switch (region.name) {
+    case "Copper Mesas": {
+      const n = vnoise(x / 490 + 0.7, z / 437) + 0.13 * vnoise(x / 162, z / 188) + detail * 0.05;
+      // Interrupted ledges, broad flat caps and a dry wash between the mesas.
+      const mesa = 50 * smooth((n - 0.33) / 0.29) + 106 * smooth((n - 0.52) / 0.045) + 58 * smooth((n - 0.69) / 0.034);
+      return 29 + detail * 5 + 18 * hills + side * mesa - 8 * Math.exp(-((drainage / 46) ** 2));
+    }
+    case "Boreal Lakes": {
+      const lake = vnoise(x / 580, z / 665) * 0.68 + vnoise(x / 230, z / 279) * 0.32 + detail * 0.09;
+      return (lake - 0.43) * 152 + 72 * side * hills - 28 * Math.exp(-((drainage / 107) ** 2));
+    }
+    case "Glacier Range": {
+      const wall = ridged(x / 930, z / 1360);
+      return 137 + 55 * hills + 18 * detail + side * (220 + 520 * wall + 162 * hills);
+    }
+    case "Autumn Vale": {
+      const river = Math.abs(drainage - 163);
+      return -9 + smooth((river - 16) / 68) * (23 + river * 0.013 + 67 * hills + detail * 9 + side * 83);
+    }
+  }
+}
+
 export function biomeIndex(x: number, z: number) {
   const t = vnoise(x * 0.00009, z * 0.00009);
   const m = vnoise(x * 0.00009 + 19.2, z * 0.00009 - 7.4);
@@ -75,6 +132,9 @@ export function biomeIndex(x: number, z: number) {
 }
 
 export function biomeAt(x: number, z: number): Biome {
+  const r = regionAt(x, z);
+  if (r && influence(r, x, z) > 0.5) return r.name;
+  if (Math.abs(x - 265) < 550 && z > -330 && z < 455) return "Coastal Megacity";
   if (valleyWeight(x, z) > 0.5) return "Green Valley";
   const dx = (x - 200) / 1400;
   const dz = (z - 320) / 1400;
@@ -96,13 +156,21 @@ export function valleyWeight(x: number, z: number) {
 // both thresholds are part of the height field used for wheels and radar.
 function valleyHeight(x: number, z: number) {
   const dx = Math.abs(x - runway.x + 125 * Math.sin(z / 340));
-  const hills = vnoise(x / 410 + 4, z / 470) * 78 + vnoise(x / 173, z / 161) * 24;
+  const hills = vnoise(x / 410 + 4, z / 470) * 67 + vnoise(x / 173, z / 161) * 18;
   const ridge = smooth((dx - 160) / 650) * (40 + 110 * vnoise(x / 640, z / 860));
   return runway.altitude + smooth((runwayDistance(x, z) - 60) / 280) * (ridge + hills - 31);
 }
 
 // Signed elevation keeps the seabed below the waves. Flight uses sea level.
-export function elevation(x: number, z: number) {
+export function elevation(x: number, z: number): number {
+  const r = regionAt(x, z);
+  const w = r ? influence(r, x, z) : 0;
+  if (r && w === 1) return landform(r, x, z);
+  const base = mainland(x, z);
+  return r && w ? base + w * (landform(r, x, z) - base) : base;
+}
+
+function mainland(x: number, z: number) {
   const weight = valleyWeight(x, z);
   if (weight === 1) return valleyHeight(x, z);
   const u = x + 205 * (vnoise(x / 490 + 11, z / 490) - 0.5);
@@ -132,7 +200,14 @@ export function elevation(x: number, z: number) {
   const river = Math.abs(z - 268 - 54 * Math.sin(beyond / 115) * smooth(beyond / 130));
   const channel = (1 - smooth((river - 36) / 62)) * (1 - smooth((beyond - 275) / 220));
   const banks = basin - Math.max(0, basin + 11) * channel;
-  const landscape = banks + (quay - banks) * harbor;
+  let landscape = banks + (quay - banks) * harbor;
+  let terrace = 0;
+  // A gently rising terrace behind the northern quay carries the old town.
+  if (z < 110 && z > -530 && x > -590 && x < 1010) {
+    terrace = smooth((110 - z) / 104) * smooth((z + 530) / 195) * smooth((x + 590) / 205) * smooth((1010 - x) / 220);
+    const hill = 15 + Math.max(0, 104 - z) * 0.035 + headlands * 5 + detail * 2;
+    landscape += terrace * (hill - landscape);
+  }
 
   if (weight > 0) return landscape + weight * (valleyHeight(x, z) - landscape);
 
@@ -144,7 +219,7 @@ export function elevation(x: number, z: number) {
   const offset = Math.abs(x - stream);
   const valley = 1 - smooth((offset - 128) / (305 + 94 * headlands));
   const floor = -7 + smooth((offset - 11) / 88) * (28 + headlands * 54 + detail * 13);
-  return landscape - pass * valley * Math.max(0, landscape - floor);
+  return landscape - (1 - terrace) * pass * valley * Math.max(0, landscape - floor);
 }
 
 export function getTerrainHeight(x: number, z: number) {

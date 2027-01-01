@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import type { Site } from "./scenery";
-import { hash, runway, runwayDistance, valleyWeight, vnoise } from "./terrain.ts";
+import { regionAt, influence, hash, runway, runwayDistance, valleyWeight, vnoise } from "./terrain.ts";
 
 // Tree sites and the undergrowth on the ground share one continuous mask.
 // Thin strips between pastures form hedgerows beyond the larger stands.
 export function woodland(x: number, z: number, h: number, u: number, v: number) {
-  const valley = valleyWeight(x, z);
+  const r = regionAt(x, z);
+  const valley = r?.name === "Autumn Vale" ? influence(r, x, z) : valleyWeight(x, z);
   if (!valley || runwayDistance(x, z) < 63 || h < 7) return 0;
   const boundary = Math.min(Math.abs(u - 122 * Math.round(u / 122)), Math.abs(v - 123 * Math.round(v / 123)));
   const growth = vnoise(x / 260 + 4, z / 284) * 0.65 + vnoise(x / 86, z / 106) * 0.22 + (h - 75) / 360;

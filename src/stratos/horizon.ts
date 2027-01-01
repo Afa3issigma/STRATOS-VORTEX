@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { district } from "./countryside.ts";
-import { elevation, vnoise } from "./terrain.ts";
+import { regionColors, elevation, vnoise } from "./terrain.ts";
 import { woodland } from "./valley.ts";
 
 export const SIZE = 640;
@@ -56,18 +56,21 @@ function distantTile(cx: number, cz: number, material: THREE.Material) {
   const geo = new THREE.BufferGeometry();
   const pos = new THREE.Float32BufferAttribute(grid.positions, 3);
   const parcels = new THREE.BufferAttribute(new Float32Array(pos.count * 4), 4);
+  const climate = new Float32Array(pos.count * 4);
   const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
   const ox = (cx + 0.5) * SIZE,
     oz = (cz + 0.5) * SIZE;
   for (let i = 0; i < pos.count; i++) {
     const x = ox + pos.getX(i),
       z = oz + pos.getZ(i);
+    regionColors(x, z, climate, i);
     const h = elevation(x, z);
     const { u, v } = district(x, z);
     pos.setY(i, h);
     colors.setXYZ(i, 0.07, 0.14, 0.06);
     parcels.setXYZW(i, u, v, vnoise(x / 280 + 19, z / 280 - 3), woodland(x, z, h, u, v));
   }
+  geo.setAttribute("climate", new THREE.BufferAttribute(climate, 4));
   geo.setAttribute("position", pos);
   geo.setAttribute("color", colors);
   geo.setAttribute("parcel", parcels);

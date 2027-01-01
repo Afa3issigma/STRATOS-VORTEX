@@ -110,11 +110,25 @@ const waterfront = [
   { z: 399, lots: [0, null, 1, null, 1, 2, 0, 0] },
 ];
 
-export function placeBuildings(parent: THREE.Object3D, models: THREE.Group[]) {
+export function placeBuildings(parent: THREE.Object3D, models: THREE.Group[], housing?: THREE.BufferGeometry[]) {
+  const brick = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   for (const { z, lots } of waterfront) {
     lots.forEach((type, column) => {
       if (type === null) return;
-      const building = models[type].clone();
+      // Step down to older masonry blocks on the outer quays.
+      const low = housing && (column === 0 || column === 7 || (type === 0 && hash(column, z) < 0.68));
+      const building = low ? new THREE.Group() : models[type].clone();
+      if (low) {
+        for (const side of [-1, 1]) {
+          const row = new THREE.Mesh(housing[side < 0 ? 5 : 7], brick);
+          row.position.x = side * 8;
+          row.rotation.y = z < 268 ? Math.PI : 0;
+          building.add(row);
+        }
+      } else if (housing) {
+        building.scale.x = 0.89 + hash(column, z) * 0.13;
+        building.scale.z = 0.85 + hash(z, column) * 0.17;
+      }
       building.position.set(150 + column * 42, 4, z);
       parent.add(building);
     });
@@ -126,9 +140,10 @@ export function buildCity(
   renderer: THREE.WebGLRenderer,
   surfaces: Surfaces,
   source: THREE.Object3D,
+  housing: THREE.BufferGeometry[],
 ) {
   const glazing = types.map((_, i) => windows(i, renderer.capabilities.getMaxAnisotropy()));
-  placeBuildings(parent, prototypes(source, glazing));
+  placeBuildings(parent, prototypes(source, glazing), housing);
   const quay = new THREE.MeshStandardMaterial({ map: surfaces.concrete, color: 0xc1c5c8, roughness: 0.87 });
   const asphalt = new THREE.MeshStandardMaterial({ map: surfaces.asphalt, color: 0x949ba1, roughness: 0.93 });
   function pave(

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import neighborhoodUrl from "./assets/models/neighborhood.glb?url";
+import {neighborhoodModels} from "./scenery";
 import jetUrl from "./assets/models/jet.glb?url";
 import droneUrl from "./assets/models/drone.glb?url";
 import pineUrl from "./assets/models/pine.glb?url";
@@ -14,7 +16,7 @@ import { buildCity } from "./city";
 import { makeSurfaces } from "./surfaces";
 import { ChunkWorld } from "./chunks";
 import { Grade } from "./grade";
-import { biomeAt, cloudDensity, runway, valleyWeight, getTerrainHeight as heightAt, slopeAt } from "./terrain";
+import { regions, biomeAt, cloudDensity, runway, valleyWeight, getTerrainHeight as heightAt, slopeAt } from "./terrain";
 
 declare global {
   interface Window {
@@ -113,9 +115,12 @@ export function mountStratos(root: HTMLElement) {
       <p class="sub">FREE FLIGHT</p>
       <h1>STRATOS</h1>
       <p class="sub">// VORTEX</p>
-      <p class="lede">Line up with Runway 36 over Green Valley or fly the harbor skyline.</p>
+      <p class="lede">Choose a region for free flight or start over the harbor.</p>
+      <label class="region-picker">Region
+        <select id="region"><option value="-1">Green Valley · Runway 36</option>${regions.map((r,i)=>`<option value="${i}">${r.name}</option>`).join("")}</select>
+      </label>
       <div class="modes">
-        <button class="primary" id="go-valley" type="button">Valley Flight</button>
+        <button class="primary" id="go-valley" type="button">Fly region</button>
         <button id="go-free" type="button">Harbor</button>
         <button id="go-gates" type="button">Gate Run</button>
         <button id="go-hunt" type="button">Intercept</button>
@@ -640,11 +645,16 @@ export function mountStratos(root: HTMLElement) {
   }
 
   let valleyStart = false;
+  const regionPicker = root.querySelector<HTMLSelectElement>("#region")!;
   function respawn() {
     const ground = heightAt(280, 430);
     lastCam = -1;
     state.pos.set(280, state.mode === "gates" ? 150 : Math.max(ground + 70, 175), 430);
-    if (valleyStart) state.pos.set(runway.x, 235, 6290);
+    if (valleyStart) {
+      const region = regions[Number(regionPicker.value)];
+      if (region) state.pos.set(region.x, region.altitude, region.z + 1100);
+      else state.pos.set(runway.x, 235, 6290);
+    }
     chunks.update(state.pos.x, state.pos.z, true);
     const initialSpeed = state.mode === "menu" ? 0 : valleyStart ? 108 : 180;
     Object.assign(state, trimmedFlight(initialSpeed, state.pos.y));
@@ -970,8 +980,9 @@ export function mountStratos(root: HTMLElement) {
     }
     const ground = heightAt(state.pos.x, state.pos.z);
     const agl = state.pos.y - ground;
-    if (state.pos.y < 205 && Math.abs(state.pos.x-320)<205 && Math.abs(state.pos.z-268)<180 &&
-        obstacles.some(box=>box.containsPoint(state.pos))) {
+    if ((agl < 45 && chunks.hitsHouse(state.pos)) ||
+        (state.pos.y < 205 && Math.abs(state.pos.x-320)<205 && Math.abs(state.pos.z-268)<180 &&
+        obstacles.some(box=>box.containsPoint(state.pos)))) {
       crash();
       return;
     }
@@ -1469,12 +1480,13 @@ export function mountStratos(root: HTMLElement) {
 
   let setupStage = "";
   void (async () => {
-    const [jetG, droneG, pineG, bridgeG, waterfront] = await Promise.all([
+    const [jetG, droneG, pineG, bridgeG, waterfront, neighborhood] = await Promise.all([
       loadModel(jetUrl, "Meridian"),
       loadModel(droneUrl, "drone"),
       loadModel(pineUrl, "pine"),
       loadModel(bridgeUrl, "bridge"),
       loadModel(waterfrontUrl, "waterfront"),
+      loadModel(neighborhoodUrl, "neighborhood"),
       surfaces.ready,
     ]);
     if (!running) return;
@@ -1508,8 +1520,10 @@ export function mountStratos(root: HTMLElement) {
 
     setupStage = "landscape";
     chunks.setPine(pineG.scene);
+    const housing = neighborhoodModels(neighborhood.scene);
+    chunks.setHouses(housing);
     setupStage = "waterfront";
-    buildCity(buildings, renderer, surfaces, waterfront.scene);
+    buildCity(buildings, renderer, surfaces, waterfront.scene, housing);
     tagEmissive(buildings);
     registerStructure(buildings);
     setupStage = "bridge";

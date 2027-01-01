@@ -394,3 +394,8 @@
   .hud .br { right: .5rem; bottom: 11rem; }
   #course { top: 10rem; }
 }
+
+.region-picker { display:flex; align-items:center; gap:0.8rem; font: 1rem var(--font-display); text-transform:uppercase; letter-spacing:.12em; }
+.region-picker select { background:#101e2c; color:#eef5fa; border:1px solid #668194; border-radius:var(--radius); font: 1rem var(--font-body, sans-serif); padding:.48rem .8rem; max-width:70vw; }
+.menu { overflow:auto; justify-content:safe flex-end; }
+@media(max-height:480px){.menu{gap:.35rem;padding: .65rem 1rem}.keys,.menu .lede{display:none}}

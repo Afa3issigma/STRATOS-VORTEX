@@ -1,3 +1,4 @@
+import { houseTypes } from "./settlements.ts";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -26,20 +27,18 @@ export function distantPine() {
   return painted(new THREE.ConeGeometry(1.34, 4, 5).translate(0, 2, 0), new THREE.Color("#204834"));
 }
 
-export function cottage() {
-  const parts: THREE.BufferGeometry[] = [];
-  function box(x: number, y: number, z: number, w: number, h: number, d: number, color: string, tilt = 0) {
-    parts.push(painted(new THREE.BoxGeometry(w, h, d).rotateZ(tilt).translate(x, y, z), new THREE.Color(color)));
-  }
-  // Deep foundations extend into sloping lots.
-  box(0, 0.6, 0, 8, 7, 11, "#e7ddbd");
-  for (const side of [-1, 1]) {
-    box(side * 2.16, 5.05, 0, 5.13, 0.42, 12, "#954e37", -side * 0.49);
-    for (const offset of [-3, 0, 3]) box(side * 4, 2.4, offset, 0.18, 1.4, 1.5, "#284451");
-  }
-  box(0, 4.65, 0, 4.2, 1.2, 11, "#ddcfac");
-  box(2.4, 5.6, 3.4, 0.95, 2.9, 1.12, "#564741");
-  return mergeGeometries(parts);
+// Lumen places the designs side by side for editing. The exported vertices
+// are already local to each lot, so omit the gallery translations.
+export function neighborhoodModels(model: THREE.Object3D) {
+  return houseTypes.map((name) => {
+    const parts: THREE.BufferGeometry[] = [];
+    model.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.name.startsWith(name + "_"))
+        parts.push(painted(o.geometry.clone(), o.material.color));
+    });
+    if (!parts.length) throw new Error("Missing neighborhood model " + name);
+    return mergeGeometries(parts);
+  });
 }
 
 export type Site = {
@@ -64,4 +63,21 @@ export function batch(sites: Site[], geometry: THREE.BufferGeometry, material: T
     mesh.setColorAt(i, tint.setRGB(s.shade, 0.68 + s.shade * 0.3, 1.3 - s.shade * 0.5));
   });
   return mesh;
+}
+
+// Compare the aircraft center in building space so rotated homes don't
+// block the corners of their lots. Match the waterfront's clearance.
+export function houseCollider(site: Site, geometry: THREE.BufferGeometry) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox!.clone().expandByScalar(1.5 / site.scale);
+  const inverse = new THREE.Matrix4()
+    .makeRotationY(site.yaw)
+    .scale(new THREE.Vector3().setScalar(site.scale))
+    .setPosition(site.x, site.y, site.z)
+    .invert();
+  const local = new THREE.Vector3();
+  return (position: THREE.Vector3) => {
+    if (Math.abs(position.x - site.x) > 24 || Math.abs(position.z - site.z) > 24) return false;
+    return bounds.containsPoint(local.copy(position).applyMatrix4(inverse));
+  };
 }
